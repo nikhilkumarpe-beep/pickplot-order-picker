@@ -87,11 +87,6 @@ const elements = {
     btnCloseModal: document.getElementById('btn-close-modal')
 };
 
-// --- Initialization ---
-document.addEventListener('DOMContentLoaded', () => {
-    // pre-fill the UI empty to wait for user, but we can do it empty.
-});
-
 // --- Event Listeners ---
 
 elements.btnLoadExample.addEventListener('click', () => {
@@ -101,14 +96,14 @@ elements.btnLoadExample.addEventListener('click', () => {
 
     elements.jsonInput.value = JSON.stringify(exampleData, null, 2);
     elements.inputError.classList.add('hidden');
+    clearResult();
     renderGrid(exampleData);
 });
 
 elements.btnClearGrid.addEventListener('click', () => {
     elements.jsonInput.value = '';
-    elements.jsonOutput.value = '';
+    clearResult();
     elements.gridContainer.innerHTML = '';
-    elements.metrics.classList.add('hidden');
     elements.inputError.classList.add('hidden');
 });
 
@@ -117,72 +112,83 @@ elements.btnCloseModal.addEventListener('click', () => {
     elements.errorModal.classList.add('hidden');
 });
 
-// Normalization function to handle legacy plural "targets" or nested array targets
-function normalizeData(data) {
-    if (data.targets && Array.isArray(data.targets) && data.targets.length > 0 && !data.target) {
-        data.target = data.targets[0];
+function parseScenario(input) {
+    if (!input.trim()) throw new Error('Please enter JSON input first.');
+
+    let data;
+    try {
+        data = JSON.parse(input);
+    } catch {
+        throw new Error('Invalid JSON format.');
     }
-    // Deep unwrap if someone put "target": [[row, col]] instead of [row, col]
-    if (data.target && Array.isArray(data.target) && Array.isArray(data.target[0])) {
-        data.target = data.target[0];
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Enter an object containing grid, start, and target.');
     }
+
+    const { grid, start } = data;
+    let target = data.target ?? (Array.isArray(data.targets) ? data.targets[0] : undefined);
+    if (Array.isArray(target) && Array.isArray(target[0])) {
+        [target] = target;
+    }
+
+    if (!Array.isArray(grid) || grid.length === 0 || grid.length > 80 ||
+        !Array.isArray(grid[0]) || grid[0].length === 0 || grid[0].length > 80) {
+        throw new Error('Grid dimensions must be between 1 and 80 rows and columns.');
+    }
+
+    const rows = grid.length;
+    const cols = grid[0].length;
+    if (!grid.every(row => Array.isArray(row) && row.length === cols &&
+        row.every(cell => cell === 0 || cell === 1 || cell === 2))) {
+        throw new Error('Use equal-length rows containing only 0, 1, or 2.');
+    }
+
+    for (const [label, coordinate] of Object.entries({ start, target })) {
+        if (!Array.isArray(coordinate) || coordinate.length !== 2 || !coordinate.every(Number.isInteger)) {
+            throw new Error(`${label} must contain exactly two integers [row, column].`);
+        }
+        const [row, column] = coordinate;
+        if (isOutOfBounds(row, column, rows, cols) || grid[row][column] === 1) {
+            throw new Error(`${label} must be on a walkable cell inside the grid.`);
+        }
+    }
+
+    return { grid, start, target };
+}
+
+let animationTimers = [];
+
+function clearResult() {
+    animationTimers.forEach(timer => clearTimeout(timer));
+    animationTimers = [];
+    elements.jsonOutput.value = '';
+    elements.metrics.classList.add('hidden');
+    elements.errorModal.classList.add('hidden');
 }
 
 elements.jsonInput.addEventListener('input', () => {
+    clearResult();
+    elements.inputError.classList.add('hidden');
     try {
-        const val = elements.jsonInput.value.trim();
-        if (!val) return;
-        const data = JSON.parse(val);
-        normalizeData(data);
-        elements.inputError.classList.add('hidden');
-        renderGrid(data);
-    } catch (e) {
-        // Just fail silently when typing partial JSON
+        renderGrid(parseScenario(elements.jsonInput.value));
+    } catch {
+        elements.gridContainer.innerHTML = '';
     }
 });
 
 elements.btnFindRoute.addEventListener('click', () => {
+    clearResult();
     elements.inputError.classList.add('hidden');
-    elements.jsonOutput.style.color = "var(--text-muted)";
 
     let data;
     try {
-        const val = elements.jsonInput.value.trim();
-        if (!val) {
-            elements.inputError.textContent = "Please enter JSON input first.";
-            elements.inputError.classList.remove('hidden');
-            return;
-        }
-        data = JSON.parse(val);
-        normalizeData(data);
-    } catch (e) {
-        elements.inputError.textContent = "Invalid JSON format.";
+        data = parseScenario(elements.jsonInput.value);
+    } catch (error) {
+        elements.inputError.textContent = error.message;
         elements.inputError.classList.remove('hidden');
         return;
     }
 
-    // Validate overall structure
-    if (!data.grid || !data.start || !data.target) {
-        elements.inputError.textContent = "JSON must contain 'grid', 'start', and 'target' keys.";
-        elements.inputError.classList.remove('hidden');
-        return;
-    }
-
-    // Validate array formats
-    if (!Array.isArray(data.grid) || !Array.isArray(data.start) || !Array.isArray(data.target)) {
-        elements.inputError.textContent = "Properties must be arrays. 'target' must be a single coordinate array like [3, 5].";
-        elements.inputError.classList.remove('hidden');
-        return;
-    }
-
-    // Validate target is strictly one coordinate
-    if (typeof data.target[0] !== 'number' || typeof data.target[1] !== 'number') {
-        elements.inputError.textContent = "'target' must be exactly one coordinate array e.g. [row, col].";
-        elements.inputError.classList.remove('hidden');
-        return;
-    }
-
-    // Process & Visualize
     calculateAndVisualize(data);
 });
 
@@ -240,8 +246,8 @@ function bfsSingle(grid, start, target, rows, cols) {
 
     let found = false;
 
-    while (queue.length > 0) {
-        const [r, c] = queue.shift();
+    for (let head = 0; head < queue.length; head += 1) {
+        const [r, c] = queue[head];
 
         if (r === target[0] && c === target[1]) {
             found = true;
@@ -400,16 +406,17 @@ function animatePath(path, start, target) {
         return !isStart && !isTgt;
     });
 
-    pathNodes.forEach((coords, idx) => {
+    pathNodes.forEach(coords => {
         const [r, c] = coords;
 
-        setTimeout(() => {
+        const timer = setTimeout(() => {
             const cell = document.getElementById(`cell-${r}-${c}`);
             if (cell) {
                 // To guarantee animation runs and overtakes base rules
                 cell.className = 'grid-cell path';
             }
         }, delay);
+        animationTimers.push(timer);
 
         delay += animationSpeedMs;
     });
