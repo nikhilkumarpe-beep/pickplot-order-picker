@@ -16,3 +16,12 @@ jobs:
         run: node --check script.js
       - name: Test routing and route controls
         run: node --test tests/*.test.cjs
+      - name: Install Chromium test dependencies
+        run: |
+          npm install --no-save --no-package-lock @playwright/test@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Verify the application in Chromium
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 &
+          curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:8080/
+          npx playwright test tests/browser.spec.js --workers=1
