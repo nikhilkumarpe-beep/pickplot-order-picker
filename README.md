@@ -1,5 +1,7 @@
 # PickPlot Order Picker
 
+[![Quality checks](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/quality.yml/badge.svg)](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/quality.yml)
+
 A browser-based warehouse route-planning visualizer that demonstrates **Breadth-First Search (BFS)** for shortest-path navigation through obstacle-based grids.
 
 **Stack:** HTML5 · CSS3 · JavaScript · BFS
@@ -52,6 +54,26 @@ cd pickplot-order-picker
 
 Open `index.html` in a modern browser. No build step or dependency installation is required.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    A[JSON scenario] --> B[Grid validation]
+    B --> C[Breadth-first search]
+    C --> D[Path and step count]
+    D --> E[Grid animation and JSON output]
+```
+
+## Tests
+
+With Node.js 20 or later, run `node --test tests/*.test.cjs`. The suite covers shortest paths, unreachable targets, validation, and the route and clear controls using a DOM stub.
+
+## Demo
+
+To capture a screenshot, load an example, select **Find Optimal Route**, and wait for the animation to finish. Capture the grid, highlighted route, step count, and JSON output in one frame. Save it as `docs/pickplot-route.png` and embed it here.
+
+For a GitHub Pages demo, open **Settings → Pages**, select **Deploy from a branch**, choose `main` and `/ (root)`, then save. After the Pages deployment succeeds, add the published URL to this section and the repository’s About panel.
+
 ## Example input
 
 ```json
@@ -68,6 +90,7 @@ Open `index.html` in a modern browser. No build step or dependency installation 
 
 - `0` = walkable cell
 - `1` = obstacle
+- `2` = walkable cell shown as a target marker in the grid
 - `start` = starting coordinate
 - `target` = destination coordinate
 
@@ -90,7 +113,7 @@ Open `index.html` in a modern browser. No build step or dependency installation 
 - Weighted warehouse paths
 - Multiple orders and destination sequences
 - Route optimization metrics
-- Automated browser tests
+- Real-browser integration tests
 - Accessibility and keyboard navigation
 - Performance benchmarking on larger grids
 
