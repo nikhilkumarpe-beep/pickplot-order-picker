@@ -14,3 +14,5 @@ jobs:
           node-version: "20"
       - name: Check JavaScript syntax
         run: node --check script.js
+      - name: Test routing and route controls
+        run: node --test tests/*.test.cjs
