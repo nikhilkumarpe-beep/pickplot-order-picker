@@ -66,7 +66,7 @@ flowchart TD
 
 ## Tests
 
-With Node.js 20 or later, run `node --test tests/*.test.cjs`. The suite covers shortest paths, unreachable targets, validation, and the route and clear controls using a DOM stub.
+With Node.js 20 or later, run `node --test tests/*.test.cjs`. The suite covers shortest paths, unreachable targets, validation, and the route and clear controls using a DOM stub. GitHub Actions also serves the application over HTTP and drives the route workflow in Chromium.
 
 ## Demo
 
@@ -113,7 +113,6 @@ For a GitHub Pages demo, open **Settings → Pages**, select **Deploy from a bra
 - Weighted warehouse paths
 - Multiple orders and destination sequences
 - Route optimization metrics
-- Real-browser integration tests
 - Accessibility and keyboard navigation
 - Performance benchmarking on larger grids
 
