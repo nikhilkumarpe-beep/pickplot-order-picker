@@ -334,7 +334,7 @@ function calculateAndVisualize(data) {
 
     // 4. Animate the Path if reached
     if (result.target_reached && result.path.length > 0) {
-        animatePath(result.path, data.start, data.target);
+        animatePath(result.path);
     }
 }
 
@@ -392,32 +392,23 @@ function isTarget(r, c, target) {
 }
 
 /**
- * Sequential delayed animation for green path highlight
+ * Highlight long routes and reduced-motion routes immediately.
  */
-function animatePath(path, start, target) {
-    let delay = 0;
-    const animationSpeedMs = 100; // Delay per step: increased slightly for smoother perception 
+function animatePath(path) {
+    const pathNodes = path.slice(1, -1);
+    const stepDelayMs = 100;
+    const maxAnimatedCells = 30;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const animate = !reducedMotion && pathNodes.length <= maxAnimatedCells;
 
-    // Filter out start and target so we don't accidentally overwrite them
-    const pathNodes = path.filter(coords => {
-        const [r, c] = coords;
-        const isStart = (r === start[0] && c === start[1]);
-        const isTgt = isTarget(r, c, target);
-        return !isStart && !isTgt;
-    });
-
-    pathNodes.forEach(coords => {
-        const [r, c] = coords;
-
-        const timer = setTimeout(() => {
-            const cell = document.getElementById(`cell-${r}-${c}`);
-            if (cell) {
-                // To guarantee animation runs and overtakes base rules
+    pathNodes.forEach(([row, column], index) => {
+        const cell = document.getElementById(`cell-${row}-${column}`);
+        if (animate) {
+            animationTimers.push(setTimeout(() => {
                 cell.className = 'grid-cell path';
-            }
-        }, delay);
-        animationTimers.push(timer);
-
-        delay += animationSpeedMs;
+            }, index * stepDelayMs));
+        } else {
+            cell.className = 'grid-cell path path-static';
+        }
     });
 }
