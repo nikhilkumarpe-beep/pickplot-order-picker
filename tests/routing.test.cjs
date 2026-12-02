@@ -4,7 +4,7 @@ const { join } = require('node:path');
 const test = require('node:test');
 
 function registerTests(test, assert, source) {
-    function loadApp() {
+    function loadApp({ reducedMotion = false } = {}) {
         const nodes = new Map();
         const timers = new Map();
         let timerId = 0;
@@ -37,9 +37,10 @@ function registerTests(test, assert, source) {
             timers.set(timerId, callback);
             return timerId;
         };
-        const getApi = new Function('document', 'setTimeout', 'clearTimeout', 'performance',
+        const getApi = new Function('document', 'setTimeout', 'clearTimeout', 'performance', 'window',
             source + '\nreturn { parseScenario, findOptimalRoute };');
-        const api = getApi(document, schedule, id => timers.delete(id), { now: () => 0 });
+        const window = { matchMedia: () => ({ matches: reducedMotion }) };
+        const api = getApi(document, schedule, id => timers.delete(id), { now: () => 0 }, window);
         return { ...api, node: document.getElementById, timers };
     }
 
@@ -80,6 +81,28 @@ function registerTests(test, assert, source) {
         node('btn-clear-grid').emit('click');
         assert.equal(timers.size, 0);
         assert.equal(node('json-output').value, '');
+    });
+
+    test('long routes highlight every intermediate cell immediately', () => {
+        const { node, timers } = loadApp();
+        node('json-input').value = JSON.stringify({
+            grid: [Array(80).fill(0)], start: [0, 0], target: [0, 79]
+        });
+        node('btn-find-route').emit('click');
+        assert.equal(timers.size, 0);
+        for (let column = 1; column < 79; column += 1) {
+            assert.equal(node(`cell-0-${column}`).className, 'grid-cell path path-static');
+        }
+        assert.ok(node('cell-0-0').classList.contains('start'));
+        assert.ok(node('cell-0-79').classList.contains('target'));
+    });
+
+    test('reduced motion highlights short routes immediately', () => {
+        const { node, timers } = loadApp({ reducedMotion: true });
+        node('json-input').value = '{"grid":[[0,0,0]],"start":[0,0],"target":[0,2]}';
+        node('btn-find-route').emit('click');
+        assert.equal(timers.size, 0);
+        assert.equal(node('cell-0-1').className, 'grid-cell path path-static');
     });
 }
 

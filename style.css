@@ -463,6 +463,19 @@ textarea:focus {
     border: none;
 }
 
+.grid-cell.path-static {
+    background: var(--grid-path);
+    animation: none;
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .grid-cell {
+        animation: none;
+        transition: none;
+    }
+}
+
 @keyframes fillPath {
     0% {
         background: transparent;
