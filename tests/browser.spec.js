@@ -34,6 +34,10 @@ for (const { name, reducedMotion, columns } of [
         await expect(highlights).toHaveCount(columns - 2);
         await expect(highlights.first()).toBeVisible();
         await expect(highlights.first()).toHaveCSS('animation-name', 'none');
-        await expect(highlights.first()).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        const pathColor = await page.locator('.legend .color-box.path').evaluate(
+            swatch => getComputedStyle(swatch).backgroundImage
+        );
+        expect(pathColor).toContain('linear-gradient');
+        await expect(highlights.first()).toHaveCSS('background-image', pathColor);
     });
 }
