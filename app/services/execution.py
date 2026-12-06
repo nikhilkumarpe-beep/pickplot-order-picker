@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from uuid import UUID
 
 from app.models import Warehouse
@@ -62,6 +63,8 @@ def offline_drafts(warehouse: Warehouse, items: list[WorkItem]) -> list[OfflineP
             quantity=item.task.quantity,
             options=alternatives(warehouse, item.sku),
             tote=item.task.tote,
+            lot=item.lot,
+            require_count=warehouse.rules.get("require_cycle_count") is True,
         )
         for item in items[:200]
     ]
@@ -180,6 +183,8 @@ class ExecutionService:
         item = await self.execution.lock_task(task_id)
         if item is None:
             raise Conflict("This pick is no longer assigned to you.")
+        if await self.execution.earlier_pick(item):
+            raise Conflict("Confirm the earlier sequenced pick first.")
         if data.location != item.code:
             raise InvalidConfiguration("Wrong location. Scan " + item.code + ".")
         if data.mode != "substitute" and data.item != item.sku:
@@ -197,9 +202,9 @@ class ExecutionService:
             if data.mode == "substitute" and not data.reason:
                 raise InvalidConfiguration("Enter a substitution reason.")
 
+        warehouse = await self._warehouse()
         sku_id = item.sku_id
         if data.mode == "substitute":
-            warehouse = await self._warehouse()
             if data.item not in alternatives(warehouse, item.sku):
                 raise InvalidConfiguration(
                     "This substitution is not approved for the warehouse."
@@ -212,20 +217,55 @@ class ExecutionService:
         stock = await self.execution.lock_stock(
             item.task.location_id, {item.sku_id, sku_id}
         )
-        reserved = stock.get(item.sku_id)
-        picked = stock.get(sku_id)
+        reserved = next(
+            (
+                row
+                for row in stock
+                if row.sku_id == item.sku_id
+                and (
+                    row.id == item.task.stock_id
+                    if item.task.stock_id
+                    else row.lot is None
+                )
+            ),
+            None,
+        )
+        picked = (
+            reserved
+            if sku_id == item.sku_id
+            else next(
+                (row for row in stock if row.sku_id == sku_id and row.lot == data.lot),
+                None,
+            )
+        )
         if reserved is None or reserved.reserved < item.task.quantity:
             raise Conflict("The task's inventory reservation is unavailable.")
-        if picked is None or (
-            sku_id != item.sku_id and picked.on_hand - picked.reserved < data.quantity
+        if picked is None or picked.lot != data.lot:
+            raise InvalidConfiguration(
+                "Scan the assigned lot or supply the substitute lot."
+            )
+        if (
+            data.quantity
+            and picked.expires_on
+            and picked.expires_on < datetime.now(UTC).date()
         ):
+            raise InvalidConfiguration("This lot expired. Record a short pick.")
+        if sku_id != item.sku_id and picked.on_hand - picked.reserved < data.quantity:
             raise Conflict(
                 "The substitute has insufficient available stock at this location."
             )
+        if warehouse.rules.get("require_cycle_count") is True and data.counted is None:
+            raise InvalidConfiguration(
+                "Count the original pick face before confirming."
+            )
+        if data.counted is not None:
+            if sku_id == item.sku_id and data.counted < data.quantity:
+                raise InvalidConfiguration("Pick quantity exceeds the physical count.")
+            self.execution.record_count(item, reserved, data.counted)
         reserved.reserved -= item.task.quantity
         picked.on_hand -= data.quantity
         self.execution.finish(
-            item, sku_id, data.item, data.quantity, data.mode, data.reason
+            item, picked, data.item, data.quantity, data.mode, data.reason
         )
         return PickConfirmation(
             task_id=item.task.id, mode=data.mode, item=data.item, quantity=data.quantity

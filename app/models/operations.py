@@ -1,8 +1,9 @@
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -32,7 +33,14 @@ class SKU(TenantOwned, Base):
 class Inventory(TenantOwned, Base):
     __tablename__ = "inventory"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "location_id", "sku_id"),
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint(
+            "tenant_id",
+            "location_id",
+            "sku_id",
+            "lot",
+            postgresql_nulls_not_distinct=True,
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "location_id"], ["locations.tenant_id", "locations.id"]
         ),
@@ -47,6 +55,11 @@ class Inventory(TenantOwned, Base):
     sku_id: Mapped[UUID]
     on_hand: Mapped[int]
     reserved: Mapped[int]
+    lot: Mapped[str | None] = mapped_column(String(64))
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Order(TenantOwned, Base):
@@ -145,6 +158,9 @@ class Task(TenantOwned, Base):
             ["tenant_id", "warehouse_id", "pick_group_id"],
             ["pick_groups.tenant_id", "pick_groups.warehouse_id", "pick_groups.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "stock_id"], ["inventory.tenant_id", "inventory.id"]
+        ),
         Index("ix_tasks_group", "tenant_id", "warehouse_id", "pick_group_id"),
         ForeignKeyConstraint(
             ["tenant_id", "warehouse_id", "order_line_id"],
@@ -169,6 +185,7 @@ class Task(TenantOwned, Base):
     location_id: Mapped[UUID]
     worker_id: Mapped[UUID | None]
     quantity: Mapped[int]
+    stock_id: Mapped[UUID | None]
     sequence: Mapped[int | None]
     tote: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), server_default="queued")

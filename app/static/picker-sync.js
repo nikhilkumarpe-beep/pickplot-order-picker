@@ -68,6 +68,10 @@
         form.hidden = !offlinePick;
         if (!offlinePick) return;
         id("offline-pick").textContent = offlinePick.quantity + " × " + offlinePick.item + " at " + offlinePick.location + (offlinePick.tote ? " · Tote " + offlinePick.tote : "");
+        id("offline-lot").required = Boolean(offlinePick.lot);
+        id("offline-count-label").hidden = !offlinePick.require_count;
+        id("offline-count").required = offlinePick.require_count;
+        if (offlinePick.lot) id("offline-pick").textContent += " · Lot " + offlinePick.lot;
         mode.querySelector('option[value="substitute"]')?.remove();
         if (offlinePick.options.length) mode.add(new Option("Substitute approved item", "substitute"));
     }
@@ -154,6 +158,8 @@
         const data = new FormData(form);
         const scan = Object.fromEntries(["location", "item", "mode", "reason"].map((key) => [key, data.get(key)]));
         scan.quantity = Number(data.get("quantity"));
+        if (data.get("lot")) scan.lot = data.get("lot");
+        if (data.get("counted")) scan.counted = Number(data.get("counted"));
         await events((rows) => rows.add({
             owner: stored.owner, event_id: crypto.randomUUID(), warehouse_id: stored.warehouse,
             task_id: draft.task, scan, created: Date.now(),

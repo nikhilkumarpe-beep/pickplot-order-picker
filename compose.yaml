@@ -39,6 +39,15 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
+  worker:
+    build: .
+    command: ["arq", "app.jobs.WorkerSettings"]
+    environment:
+      <<: *database
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
   test:
     profiles: [test]
     build: {context: ., target: test}

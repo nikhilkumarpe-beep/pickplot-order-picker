@@ -13,6 +13,7 @@ from app.models import (
     Order,
     OrderLine,
     PickOutcome,
+    StockCount,
     Task,
     Worker,
 )
@@ -25,6 +26,7 @@ class WorkItem:
     sku_id: UUID
     code: str
     order_ref: str
+    lot: str | None
 
 
 class ExecutionRepository:
@@ -40,9 +42,11 @@ class ExecutionRepository:
         self.warehouse_id = warehouse_id
         self.worker_id = worker_id
 
-    def _assigned(self) -> Select[tuple[Task, str, UUID, str, str]]:
+    def _assigned(self) -> Select[tuple[Task, str, UUID, str, str, str | None]]:
         return (
-            select(Task, SKU.code, SKU.id, Location.code, Order.external_ref)
+            select(
+                Task, SKU.code, SKU.id, Location.code, Order.external_ref, Inventory.lot
+            )
             .join(
                 OrderLine,
                 (Task.tenant_id == OrderLine.tenant_id)
@@ -64,6 +68,11 @@ class ExecutionRepository:
                 (Task.tenant_id == Location.tenant_id)
                 & (Task.warehouse_id == Location.warehouse_id)
                 & (Task.location_id == Location.id),
+            )
+            .outerjoin(
+                Inventory,
+                (Inventory.tenant_id == Task.tenant_id)
+                & (Inventory.id == Task.stock_id),
             )
             .where(
                 Task.tenant_id == self.tenant_id,
@@ -113,7 +122,7 @@ class ExecutionRepository:
 
     async def lock_stock(
         self, location_id: UUID, sku_ids: set[UUID]
-    ) -> dict[UUID, Inventory]:
+    ) -> list[Inventory]:
         query = (
             select(Inventory)
             .where(
@@ -124,12 +133,42 @@ class ExecutionRepository:
             .order_by(Inventory.sku_id, Inventory.id)
             .with_for_update(of=Inventory)
         )
-        return {stock.sku_id: stock for stock in await self.session.scalars(query)}
+        return list(await self.session.scalars(query))
+
+    def record_count(self, item: WorkItem, stock: Inventory, counted: int) -> None:
+        self.session.add(
+            StockCount(
+                tenant_id=self.tenant_id,
+                warehouse_id=self.warehouse_id,
+                worker_id=self.worker_id,
+                task_id=item.task.id,
+                stock_id=stock.id,
+                expected=stock.on_hand,
+                counted=counted,
+            )
+        )
+
+    async def earlier_pick(self, item: WorkItem) -> bool:
+        if item.task.sequence is None:
+            return False
+        return (
+            await self.session.scalar(
+                select(Task.id)
+                .where(
+                    Task.tenant_id == self.tenant_id,
+                    Task.warehouse_id == self.warehouse_id,
+                    Task.pick_group_id == item.task.pick_group_id,
+                    Task.status == "assigned",
+                    Task.sequence < item.task.sequence,
+                )
+                .limit(1)
+            )
+        ) is not None
 
     def finish(
         self,
         item: WorkItem,
-        sku_id: UUID,
+        stock: Inventory,
         code: str,
         quantity: int,
         mode: str,
@@ -142,7 +181,8 @@ class ExecutionRepository:
                 warehouse_id=self.warehouse_id,
                 task_id=item.task.id,
                 worker_id=self.worker_id,
-                sku_id=sku_id,
+                sku_id=stock.sku_id,
+                stock_id=stock.id,
                 quantity=quantity,
                 mode=mode,
                 reason=reason or None,
@@ -157,6 +197,8 @@ class ExecutionRepository:
                 entity_id=item.task.id,
                 details={
                     "location": item.code,
+                    "lot": stock.lot,
+                    "stock_id": str(stock.id),
                     "expected": item.sku,
                     "picked": code,
                     "requested_quantity": item.task.quantity,

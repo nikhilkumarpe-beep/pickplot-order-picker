@@ -10,9 +10,17 @@ from app.services.execution import ExecutionService
 async def reconcile(
     receipts: SyncRepository, execution: ExecutionService, event: SyncEvent
 ) -> tuple[SyncResult, bool]:
-    normalized = json.dumps(
-        event.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+    payload = event.model_dump(
+        mode="json",
+        exclude={
+            "scan": {
+                field
+                for field in ("lot", "counted")
+                if getattr(event.scan, field) is None
+            }
+        },
     )
+    normalized = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     checksum = hashlib.sha256(normalized.encode()).hexdigest()
     receipt, fresh = await receipts.start(event.event_id, checksum)
     if not fresh:

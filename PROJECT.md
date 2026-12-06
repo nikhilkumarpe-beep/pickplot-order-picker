@@ -1,6 +1,6 @@
 # PickPlot WMS
 
-## Level 8 — Configurable picking and rule builder
+## Level 9 — Inventory controls and slotting
 
 Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. The supervisor console brings warehouse status, pick activity, exception review, and release controls together.
 
@@ -29,11 +29,16 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Th
 - Zone splits an order by its allocated locations' zones, Wave creates held groups, and Cluster gives each order a dedicated tote label within a group. Capacity checks use configured unit weight and cube. Optional sequencing puts heavy items first and fragile items last.
 - Open **Picking rules** from the Admin dashboard to set SKU profiles, create rules and preview a sample without writing any data.
 
+- Ingestion reserves exact inventory lots using FIFO or FEFO, excluding expired lots. The scanner validates assigned lots. Optional in-pick cycle counts record physical and expected quantities before stock changes.
+- Configure min/max pick faces, inspect or transfer pending replenishments, adjust balances with a reason, and read movement audit and count records through the warehouse inventory endpoints in `/docs`.
+- The arq worker checks replenishment every 15 minutes and computes ABC slotting daily at 02:00 UTC from 30 days of picked units. Slotting produces advice for existing locations and leaves inventory in place.
+
 ### File tree
 
 - `app/api/`, `app/services/`, `app/repositories/` — endpoints, execution rules and scoped SQL
 - `app/models/`, `app/schemas/` — database models and request validation
 - `app/templates/picker/`, `app/static/picker*` — mobile screens, scanner, theme, offline shell and IndexedDB queue
+- `app/api/inventory_control.py`, `app/jobs.py`, `app/services/slotting.py` — inventory operations and scheduled work
 - `app/api/rules.py`, `app/schemas/rules.py`, `app/services/rules.py` — typed rule builder and evaluation
 - `app/api/supervisor.py`, `app/repositories/supervisor.py`, `app/services/supervisor.py` — dashboard queries, access and operator actions
 - `app/templates/supervisor/`, `app/static/supervisor.*` — Chart.js and live dashboard

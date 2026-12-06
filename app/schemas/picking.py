@@ -49,6 +49,8 @@ class PickingConfiguration(PickingModel):
     sequence_weight_fragile: bool = False
     tote_weight_g: int | None = Field(default=None, strict=True, ge=1, le=100_000_000)
     tote_cube_cm3: int | None = Field(default=None, strict=True, ge=1, le=1_000_000_000)
+    rotation: Literal["fifo", "fefo"] = "fifo"
+    require_cycle_count: bool = False
     manual_release: bool = False
     sla_risk_minutes: int = Field(default=60, strict=True, ge=1, le=1440)
     max_orders_per_batch: int | None = Field(default=None, strict=True, ge=1, le=200)

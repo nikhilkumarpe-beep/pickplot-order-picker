@@ -28,6 +28,9 @@ class PickOutcome(TenantOwned, Base):
             ["tenant_id", "worker_id"], ["workers.tenant_id", "workers.id"]
         ),
         ForeignKeyConstraint(["tenant_id", "sku_id"], ["skus.tenant_id", "skus.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "stock_id"], ["inventory.tenant_id", "inventory.id"]
+        ),
         Index("ix_pick_outcomes_activity", "tenant_id", "warehouse_id", "created_at"),
         ForeignKeyConstraint(
             ["tenant_id", "reviewed_by"], ["workers.tenant_id", "workers.id"]
@@ -40,6 +43,7 @@ class PickOutcome(TenantOwned, Base):
     task_id: Mapped[UUID]
     worker_id: Mapped[UUID]
     sku_id: Mapped[UUID]
+    stock_id: Mapped[UUID | None]
     quantity: Mapped[int]
     mode: Mapped[str] = mapped_column(String(16))
     reason: Mapped[str | None] = mapped_column(String(240))

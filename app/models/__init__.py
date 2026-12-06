@@ -1,6 +1,7 @@
 from app.models.accounts import Role, Tenant, Worker
 from app.models.base import Base
 from app.models.execution import PickOutcome, SyncReceipt
+from app.models.inventory_control import Replenishment, SlottingSnapshot, StockCount
 from app.models.layout import Location, Warehouse, Zone
 from app.models.operations import (
     SKU,
@@ -26,7 +27,10 @@ __all__ = [
     "PickGroup",
     "PickOutcome",
     "PickWave",
+    "Replenishment",
     "Role",
+    "SlottingSnapshot",
+    "StockCount",
     "SyncReceipt",
     "Task",
     "Tenant",

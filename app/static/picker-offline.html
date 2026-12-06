@@ -14,6 +14,8 @@
     <h2 id="offline-pick"></h2>
     <label>Location code <input name="location" maxlength="64" autocomplete="off" required></label>
     <label>Item code <input name="item" maxlength="64" autocomplete="off" required></label>
+    <label id="offline-lot-label">Lot code<input name="lot" id="offline-lot" maxlength="64" autocomplete="off"></label>
+    <label id="offline-count-label">Units counted before picking<input name="counted" id="offline-count" type="number" min="0" max="100000000"></label>
     <label>Quantity picked <input name="quantity" type="number" inputmode="numeric" min="0" step="1" required></label>
     <label>Outcome <select name="mode" id="offline-mode"><option value="complete">Complete pick</option><option value="short">Short pick</option></select></label>
     <label>Reason for short pick or substitution <input name="reason" maxlength="240"></label>

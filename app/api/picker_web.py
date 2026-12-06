@@ -169,7 +169,7 @@ async def verified_form(
 ) -> tuple[Identity, FormData]:
     enforce_origin(request)
     user = await picker(request, auth)
-    form = await request.form(max_fields=8, max_files=0, max_part_size=4096)
+    form = await request.form(max_fields=10, max_files=0, max_part_size=4096)
     if not hmac.compare_digest(
         token_for(request.cookies.get(COOKIE, "")).encode(),
         value(form, "csrf").encode(),
@@ -227,7 +227,11 @@ async def confirm(
     use_case = execution(request, session, user, warehouse_id)
     try:
         data = PickSubmission.model_validate(
-            {key: value(form, key) for key in PickSubmission.model_fields}
+            {
+                key: value(form, key)
+                for key in PickSubmission.model_fields
+                if key not in {"lot", "counted"} or value(form, key)
+            }
         )
         async with session.begin_nested():
             outcome = await use_case.confirm(task_id, data)

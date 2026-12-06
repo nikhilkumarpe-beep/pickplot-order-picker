@@ -28,6 +28,7 @@ from app.services.strategies import BatchPicking, DiscretePicking, PickingStrate
 class Allocation:
     line_id: UUID
     location_id: UUID
+    stock_id: UUID
     quantity: int
     zone: UUID
     order_ref: str
@@ -74,7 +75,9 @@ def reserve(
         if take:
             row.reserved += take
             allocations.append(
-                Allocation(line_id, row.location_id, take, zone, order_ref, item)
+                Allocation(
+                    line_id, row.location_id, row.id, take, zone, order_ref, item
+                )
             )
             missing -= take
         if not missing:
@@ -153,8 +156,22 @@ class PickingService:
         zones = await self.repository.zones()
         stock: defaultdict[UUID, list[tuple[Inventory, UUID]]] = defaultdict(list)
         for row, zone in await self.repository.lock_stock(set(skus.values())):
+            if row.expires_on is not None and row.expires_on < datetime.now(UTC).date():
+                continue
             stock[row.sku_id].append((row, zone))
         now = datetime.now(UTC)
+        for rows in stock.values():
+            if configuration.rotation == "fefo":
+                rows.sort(
+                    key=lambda entry: (
+                        entry[0].expires_on is None,
+                        entry[0].expires_on,
+                        entry[0].received_at,
+                        entry[0].id,
+                    )
+                )
+            else:
+                rows.sort(key=lambda entry: (entry[0].received_at, entry[0].id))
 
         allocated: dict[str, list[Allocation]] = {}
         order_ids = []
@@ -220,8 +237,13 @@ class PickingService:
                         part.line_id,
                         part.location_id,
                         part.quantity,
-                        index if configuration.sequence_weight_fragile else None,
-                        part.order_ref if configuration.strategy == "cluster" else None,
+                        stock_id=part.stock_id,
+                        sequence=index
+                        if configuration.sequence_weight_fragile
+                        else None,
+                        tote=part.order_ref
+                        if configuration.strategy == "cluster"
+                        else None,
                     )
                 group_ids.append(group_id)
                 task_count += len(picks)

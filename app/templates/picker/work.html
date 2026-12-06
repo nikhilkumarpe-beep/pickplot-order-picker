@@ -27,6 +27,9 @@
         <button type="button" data-camera-target="scan-location">Scan location</button></div>
       <div class="scan-field"><label>Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
         <button type="button" data-camera-target="scan-item">Scan item</button></div>
+      {% if work.lot %}<p>Assigned lot <strong>{{ work.lot }}</strong></p>{% endif %}
+      <label>Lot code<input name="lot" maxlength="64" autocomplete="off" {% if work.lot %}required{% endif %}></label>
+      {% if workspace.warehouse.rules.get("require_cycle_count") is sameas true %}<label>Units counted before picking<input name="counted" type="number" min="0" max="100000000" required></label>{% endif %}
       <label>Quantity picked <input id="pick-quantity" name="quantity" type="number" inputmode="numeric" min="0" max="{{ work.task.quantity }}" step="1" required></label>
       <label>Outcome <select name="mode" id="pick-mode">
         <option value="complete">Complete pick</option>

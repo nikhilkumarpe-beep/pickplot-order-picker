@@ -16,6 +16,8 @@ class PickSubmission(BaseModel):
     item: Scan
     quantity: int = Field(ge=0, le=100_000)
     mode: Mode
+    lot: Scan | None = None
+    counted: int | None = Field(default=None, ge=0, le=100_000_000)
     reason: Annotated[str, StringConstraints(strip_whitespace=True, max_length=240)] = (
         ""
     )
@@ -57,3 +59,5 @@ class OfflinePick(BaseModel):
     quantity: int
     options: list[str]
     tote: str | None = None
+    lot: str | None = None
+    require_count: bool = False

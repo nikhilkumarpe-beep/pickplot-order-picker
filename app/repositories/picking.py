@@ -103,7 +103,7 @@ class PickingRepository:
                 Location.warehouse_id == self.warehouse_id,
                 Inventory.sku_id.in_(sku_ids),
             )
-            .order_by(Inventory.sku_id, Inventory.id)
+            .order_by(Inventory.id)
             .with_for_update(of=Inventory)
         )
         return [
@@ -159,6 +159,8 @@ class PickingRepository:
         line_id: UUID,
         location_id: UUID,
         quantity: int,
+        *,
+        stock_id: UUID | None = None,
         sequence: int | None = None,
         tote: str | None = None,
     ) -> None:
@@ -171,6 +173,7 @@ class PickingRepository:
                 location_id=location_id,
                 quantity=quantity,
                 sequence=sequence,
+                stock_id=stock_id,
                 tote=tote,
             )
         )

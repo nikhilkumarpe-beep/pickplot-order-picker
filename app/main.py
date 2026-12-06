@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
+from app.api.inventory_control import router as inventory_router
 from app.api.picker_realtime import router as picker_realtime_router
 from app.api.picker_web import router as picker_web_router
 from app.api.picking import router as picking_router
@@ -78,6 +79,7 @@ app.include_router(picker_realtime_router)
 app.include_router(routing_router)
 app.include_router(supervisor_router)
 app.include_router(rules_router)
+app.include_router(inventory_router)
 app.mount(
     "/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static"
 )
