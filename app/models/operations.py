@@ -5,9 +5,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
+    Index,
     String,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -80,9 +82,57 @@ class OrderLine(TenantOwned, Base):
     quantity: Mapped[int]
 
 
+class PickGroup(TenantOwned, Base):
+    __tablename__ = "pick_groups"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "warehouse_id", "id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id"], ["warehouses.tenant_id", "warehouses.id"]
+        ),
+        CheckConstraint("strategy IN ('discrete','batch')", name="strategy"),
+        CheckConstraint("task_count > 0", name="positive_task_count"),
+        Index(
+            "ix_pick_groups_unclaimed",
+            "tenant_id",
+            "warehouse_id",
+            "created_at",
+            "id",
+            postgresql_where=text("claimed_at IS NULL"),
+        ),
+    )
+    warehouse_id: Mapped[UUID]
+    strategy: Mapped[str] = mapped_column(String(15))
+    task_count: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class IngestionReceipt(TenantOwned, Base):
+    __tablename__ = "ingestion_receipts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "warehouse_id", "key"),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id"], ["warehouses.tenant_id", "warehouses.id"]
+        ),
+    )
+    warehouse_id: Mapped[UUID]
+    key: Mapped[str] = mapped_column(String(128))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+
+
 class Task(TenantOwned, Base):
     __tablename__ = "tasks"
     __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id", "pick_group_id"],
+            ["pick_groups.tenant_id", "pick_groups.warehouse_id", "pick_groups.id"],
+        ),
+        Index("ix_tasks_group", "tenant_id", "warehouse_id", "pick_group_id"),
         ForeignKeyConstraint(
             ["tenant_id", "warehouse_id", "order_line_id"],
             ["order_lines.tenant_id", "order_lines.warehouse_id", "order_lines.id"],
@@ -101,6 +151,7 @@ class Task(TenantOwned, Base):
     )
 
     warehouse_id: Mapped[UUID]
+    pick_group_id: Mapped[UUID | None]
     order_line_id: Mapped[UUID]
     location_id: Mapped[UUID]
     worker_id: Mapped[UUID | None]

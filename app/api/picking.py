@@ -1,0 +1,74 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+
+from app.api.dependencies import Current, Database, Manager
+from app.models import Role
+from app.repositories.picking import PickingRepository
+from app.schemas.auth import Identity
+from app.schemas.picking import (
+    Claim,
+    IncomingOrders,
+    IngestionResult,
+    PickingConfiguration,
+)
+from app.services.order_import import MAX_UPLOAD, parse_orders_csv
+from app.services.picking import PickingService
+
+router = APIRouter(prefix="/api/v1/warehouses/{warehouse_id}", tags=["picking"])
+Key = Annotated[
+    str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9._:-]{1,128}$")
+]
+
+
+def picking(warehouse_id: UUID, user: Current, session: Database) -> PickingService:
+    return PickingService(PickingRepository(session, user.tenant_id, warehouse_id))
+
+
+def picker(user: Current) -> Identity:
+    if user.role != Role.PICKER:
+        raise HTTPException(403, "Picker role required.")
+    return user
+
+
+Picking = Annotated[PickingService, Depends(picking)]
+Picker = Annotated[Identity, Depends(picker)]
+
+
+@router.put("/picking-configuration")
+async def configure(
+    data: PickingConfiguration, service: Picking, user: Manager
+) -> PickingConfiguration:
+    return await service.configure(data, user.id)
+
+
+@router.post("/orders/webhook", status_code=201)
+async def webhook(
+    data: IncomingOrders, key: Key, service: Picking, user: Manager
+) -> IngestionResult:
+    return await service.ingest(data, key, user.id)
+
+
+@router.post("/orders/csv", status_code=201)
+async def upload_csv(
+    file: Annotated[UploadFile, File()], key: Key, service: Picking, user: Manager
+) -> IngestionResult:
+    content = await file.read(MAX_UPLOAD + 1)
+    if len(content) > MAX_UPLOAD:
+        raise HTTPException(413, "CSV exceeds the 1 MB limit.")
+    return await service.ingest(
+        await run_in_threadpool(parse_orders_csv, content), key, user.id
+    )
+
+
+@router.post(
+    "/tasks/claim",
+    response_model=Claim,
+    responses={204: {"description": "No unclaimed task group."}},
+)
+async def claim(service: Picking, user: Picker) -> Claim | Response:
+    result = await service.claim(user.id)
+    return result if result is not None else Response(status_code=204)

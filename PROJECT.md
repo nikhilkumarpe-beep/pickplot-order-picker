@@ -1,8 +1,8 @@
 # PickPlot WMS
 
-## Level 2 — Warehouse layout editor
+## Level 3 — Order ingestion and picking queue
 
-Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docker Compose. Level 2 upgrades the Level 1 database in place and retains the Level 1 API and seed data.
+Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docker Compose. Level 3 applies migration 0003 to the existing WMS database and retains Level 2 layouts.
 
 ### Decisions
 
@@ -16,6 +16,12 @@ Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docke
 - A mapped pick location must refer to a registered location and be reachable from the entry. Dead ends and blocked edges are warnings unless a mapped location becomes unreachable.
 - Graph drafts and imports preserve inventory location coordinates. Zone and rack rectangles annotate the canvas. Blocked areas affect traversal.
 - Layout saves check the revision, validate the draft, preserve existing location codes, and write an audit event in the same transaction. The naming builder supports zone, aisle, bay and level tokens with optional numeric padding, alongside Level 1 patterns.
+
+- JSON and multipart CSV share a validated ingestion pipeline. A per-tenant, per-warehouse receipt stores the keyed request hash and response in the same transaction as orders, inventory reservations and task groups.
+- Allocation locks matching inventory rows in stable order with `SELECT … FOR UPDATE`, then increments reservations by pick location. Short stock rolls back the entire ingestion request.
+- Discrete picking creates one claimable group per order. Batch picking groups orders within one ingestion using the warehouse's order and optional cart capacity limits. Both preserve each order line's allocation.
+- Claiming locks an available group and its queued task rows with `FOR UPDATE SKIP LOCKED`. An entire group is assigned to one picker in one transaction.
+- Migration 0003 preserves existing assigned tasks and places legacy unassigned queued tasks into individual claimable groups.
 
 ### File tree
 
@@ -57,6 +63,19 @@ Open http://127.0.0.1:8000/layout-editor. Sign in as an Admin or Supervisor and 
 
 JSON imports use the GraphLayout schema in the API docs. The CSV header includes `type` and columns from the downloadable example. Include one `layout` row (entry and grid), `node` rows (ID, x, y, floor, optional registered location code), `edge` rows (source, target, bidirectional, kind and cost), and optional `area` rows (ID, kind, label, floor, x, y, width and height). Imports create drafts for review. To reload a newer revision after a conflict, use **Reload saved layout**.
 
+### Order ingestion and picking
+
+Use `/docs` with a seeded Admin or Supervisor JWT. All paths below are relative to `/api/v1/warehouses/{warehouse_id}`.
+
+| Method and path | Input |
+| --- | --- |
+| PUT `/picking-configuration` | `{"strategy":"discrete"}` or `{"strategy":"batch","max_orders_per_batch":2,"cart_capacity_units":12}` |
+| POST `/orders/webhook` | `{"orders":[{"external_ref":"DEMO-002","lines":[{"sku":"USB-C","quantity":2}]}]}` |
+| POST `/orders/csv` | Multipart field `file` with columns `external_ref,sku,quantity` |
+| POST `/tasks/claim` | Picker JWT. Returns the group and all its assigned tasks, or 204 when no group is currently available. |
+
+Send a unique `Idempotency-Key` on each new ingestion. A successful replay returns the original response. Reusing a committed key with different order data returns 409. The e-commerce SKU is `USB-C`, retail is `MUG-12`, and cold-chain is `FZ-PEAS`. The cold-chain seed uses zone picking. Switch it to discrete or batch before ingesting at Level 3.
+
 ### Test
 
 ```sh
@@ -70,8 +89,7 @@ For a local non-Docker test run, set `DATABASE_URL` to a disposable PostgreSQL s
 
 ### Status and known issues
 
-- Ten pytest tests passed against PostgreSQL. Level 1 seed data survived revision 0002. Alembic model comparison, strict mypy and Ruff passed.
-- Chromium verified CSV and JSON import, snap-to-grid persistence, blocked aisle feedback, and saved layout reload.
-- Docker Compose was configured but could not be executed in the workspace.
-- Picking strategy and rule settings are persisted for subsequent execution levels. Order execution, job queues, OR-Tools and PWA features are outside Level 2.
-- The local deployment uses application tenant scoping and database integrity constraints. Database row-level security, external identity, login rate limiting and operational deployment hardening remain future work.
+- PostgreSQL coverage includes concurrent stock allocation, idempotent replays, CSV batch grouping, and exactly 100 simultaneous successful claims with no duplicate task IDs. A separately locked group was skipped and became claimable after release.
+- Migration 0003 was checked against populated Level 2 data. Ruff, strict mypy and all 13 pytest tests passed.
+- Docker Compose remains unverified on a Docker host. Reservations and claims remain recorded after a client disconnects. Task completion, stock release, claim recovery, routing optimization, and execution PWA are later levels.
+- Batch groups are formed within each ingestion request. Combining orders from separate requests, worker-level login rate limits, and database row-level security remain future work.
