@@ -89,7 +89,7 @@ async function camera(target) {
 const themes = ["system", "dark", "light"];
 function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    element("theme").textContent = "Theme: " + theme;
+    element("theme").textContent = "Appearance: " + (theme === "system" ? "device" : theme);
 }
 try {
     const preference = localStorage.getItem("pickplot-theme");
@@ -108,6 +108,12 @@ element("stop-camera").onclick = stopCamera;
 document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-camera-target]");
     if (button) void camera(button.dataset.cameraTarget);
+    const step = event.target.closest("[data-quantity]");
+    const quantity = element("pick-quantity");
+    if (step && quantity) {
+        quantity.value = String(Math.max(0, Math.min(Number(quantity.max), Number(quantity.value) + Number(step.dataset.quantity))));
+        quantity.dispatchEvent(new Event("input", { bubbles: true }));
+    }
 });
 document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.matches("[data-scan-input]") && !event.isComposing) {
@@ -131,6 +137,15 @@ document.body.addEventListener("htmx:responseError", (event) => {
     if (event.detail.xhr.status === 401) location.assign("/picker");
     else status.textContent = "The request failed. Reload the picker screen before retrying.";
 });
+function connectionHint() {
+    const indicator = element("picker-connection");
+    if (!indicator) return;
+    indicator.textContent = navigator.onLine ? "Online" : "Offline · saves on this device";
+    indicator.dataset.offline = String(!navigator.onLine);
+}
+window.addEventListener("online", connectionHint);
+window.addEventListener("offline", connectionHint);
+connectionHint();
 window.addEventListener("pagehide", stopCamera);
 if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/picker/service-worker.js", { scope: "/picker" }).catch(() => {});

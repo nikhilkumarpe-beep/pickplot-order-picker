@@ -28,3 +28,9 @@ aside .panel > * + * { margin-top: 8px; }
 canvas { width: 100%; height: auto; background: #f8fcf9; border: 1px solid #a6bbb1; border-radius: 7px; touch-action: none; }
 output { display: block; font-family: ui-monospace, monospace; }
 @media (max-width: 860px) { .workspace { grid-template-columns: 1fr; } }
+:root { color:#272548;background:#f1eefb; }
+.panel { border-color:#d7cee9; }
+button { color:#37246d;background:#ede5ff;border-color:#ab97d4; }
+button:hover { background:#dfd0fd; }
+#save { background:#4b329b;color:#fff; }
+canvas { background:#faf8ff;border-color:#ada2cb; }

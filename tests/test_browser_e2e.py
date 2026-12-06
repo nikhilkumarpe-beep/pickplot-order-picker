@@ -40,7 +40,7 @@ def test_picker_and_supervisor_end_to_end() -> None:
                     )
         try:
             picker.goto(url + "/picker")
-            picker.get_by_label("Tenant").fill("ecom")
+            picker.get_by_label("Warehouse account").fill("ecom")
             picker.get_by_label("Picker email").fill("picker@example.com")
             picker.get_by_label("Password").fill(password)
             picker.get_by_role("button", name="Sign in").click()
@@ -51,14 +51,30 @@ def test_picker_and_supervisor_end_to_end() -> None:
                 )
 
             supervisor.goto(url + "/supervisor")
-            supervisor.get_by_label("Tenant").fill("ecom")
+            supervisor.get_by_label("Warehouse account").fill("ecom")
             supervisor.get_by_label("Email").fill("supervisor@example.com")
             supervisor.get_by_label("Password").fill(password)
             supervisor.get_by_role("button", name="Sign in").click()
             expect(supervisor.get_by_text("Live", exact=True)).to_be_visible()
             picker.get_by_label("Location code").fill("C-A-01")
             picker.get_by_label("Item code").fill("USB-C")
-            picker.get_by_label("Quantity picked").fill("3")
+            picker.get_by_role("button", name="Pick one more").click(click_count=3)
+            expect(picker.get_by_label("Quantity picked")).to_have_value("3")
+            picker.get_by_role("button", name="Pick one more").click()
+            expect(picker.get_by_label("Quantity picked")).to_have_value("3")
+            picker.get_by_role("button", name="Pick one fewer").click()
+            expect(picker.get_by_label("Quantity picked")).to_have_value("2")
+            picker.get_by_role("button", name="Pick one more").click()
+            missing = picker.get_by_text("Missing items or using a replacement?")
+            missing.click()
+            expect(picker.get_by_label("How did the pick go?")).to_be_visible()
+            missing.click()
+            supervisor.get_by_label("Find an order").fill("no-such-order")
+            expect(
+                supervisor.get_by_text("No orders match those filters.")
+            ).to_be_visible()
+            supervisor.get_by_role("button", name="Clear filters").click()
+            expect(supervisor.get_by_text("Showing 1 of 1 orders.")).to_be_visible()
             picker.get_by_role("button", name="Record pick").click()
             expect(
                 picker.get_by_role("heading", name="No assigned picks")
@@ -66,7 +82,12 @@ def test_picker_and_supervisor_end_to_end() -> None:
             expect(supervisor.get_by_text("100.0%", exact=True)).to_be_visible(
                 timeout=12_000
             )
+            supervisor.get_by_label("Order status").select_option("completed")
+            expect(supervisor.get_by_text("Showing 1 of 1 orders.")).to_be_visible()
+            supervisor.get_by_role("button", name="Refresh").click()
+            expect(supervisor.get_by_label("Order status")).to_have_value("completed")
             if screenshots:
+                supervisor.wait_for_function("window.Chart?.getChart('orders-chart')")
                 supervisor.screenshot(
                     path=Path(screenshots) / "supervisor.png", animations="disabled"
                 )

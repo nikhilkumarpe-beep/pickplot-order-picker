@@ -1,9 +1,9 @@
 {% extends "supervisor/base.html" %}
 {% block content %}
   <form class="card signin" action="/supervisor/login" method="post">
-    <h1>Supervisor sign-in</h1>
+    <h1>Sign in to manage orders</h1>
     {% if message %}<p role="alert">{{ message }}</p>{% endif %}
-    <label>Tenant<input name="tenant" autocomplete="organization" required maxlength="64"></label>
+    <label>Warehouse account<input name="tenant" autocomplete="organization" required maxlength="64"></label>
     <label>Email<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
     <button>Sign in</button>

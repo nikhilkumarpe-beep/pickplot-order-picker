@@ -1,6 +1,18 @@
 "use strict";
 (() => {
     let charts = [];
+    const match = document.getElementById("match-team");
+    if (match) {
+        match.hidden = false;
+        match.onclick = () => {
+            const first = document.querySelector("input[name='pickers_a']");
+            const second = document.querySelector("input[name='pickers_b']");
+            if (first.reportValidity()) {
+                second.value = first.value;
+                second.focus();
+            }
+        };
+    }
     function draw() {
         charts.forEach((chart) => chart.destroy());
         charts = [];
@@ -14,7 +26,7 @@
                     labels: results.map((row) => row.label + " · " + row.strategy),
                     datasets: [{
                         data: results.map((row) => row[canvas.dataset.metric]),
-                        backgroundColor: ["#187656", "#b66015", "#5871a6", "#774785", "#647977"],
+                        backgroundColor: ["#6449bc", "#15927a", "#b66015", "#774785", "#647977"],
                     }],
                 },
                 options: {

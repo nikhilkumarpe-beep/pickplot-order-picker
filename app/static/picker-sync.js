@@ -57,7 +57,7 @@
             return item;
         }));
         const pending = rows.filter((event) => !event.conflict);
-        if (pending.length) status(pending.length + " scan(s) queued for server confirmation.");
+        if (pending.length) status(pending.length + " scan(s) queued.");
         return pending.sort((a, b) => a.created - b.created);
     }
 
@@ -73,7 +73,7 @@
         id("offline-count").required = offlinePick.require_count;
         if (offlinePick.lot) id("offline-pick").textContent += " · Lot " + offlinePick.lot;
         mode.querySelector('option[value="substitute"]')?.remove();
-        if (offlinePick.options.length) mode.add(new Option("Substitute approved item", "substitute"));
+        if (offlinePick.options.length) mode.add(new Option("Use an approved replacement", "substitute"));
     }
 
     async function refresh() {
@@ -113,7 +113,7 @@
                     body: JSON.stringify({ event_id, warehouse_id, task_id, scan }),
                 });
                 if (response.status === 401 || response.status === 403) {
-                    status("Sign in again to sync your saved scans.");
+                    status("Sign in again to send your saved scans.");
                     break;
                 }
                 if (!response.ok && ![409, 422].includes(response.status)) throw Error("Sync paused.");
@@ -131,7 +131,7 @@
             await queueView();
             if (changed) await refresh();
         } catch {
-            status("Sync paused. Your scans remain on this device.");
+            status("Your scans are still on this device. Try sending them again.");
         } finally {
             sending = false;
             if (liveUpdatePending) {
@@ -187,7 +187,7 @@
     function updateWork() {
         const typing = [...(id("record-pick")?.querySelectorAll("input:not([type=hidden])") || [])].some((input) => input.value);
         if (sending) liveUpdatePending = true;
-        else if (typing) status("Assignment changed on the server. Finish or reload the current scan.");
+        else if (typing) status("This pick changed. Finish your entry or reload to see the update.");
         else void refresh().catch(reportError);
     }
 

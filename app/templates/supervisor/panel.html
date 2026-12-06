@@ -2,10 +2,10 @@
   {% set base = '/supervisor/' ~ data.warehouse.id %}
   {% if message %}<p class="feedback" role="status">{{ message }}</p>{% endif %}
   <div class="stats">
-    <section class="card stat"><h2>Open orders</h2><strong>{{ data.status.get('queued', 0) + data.status.get('in progress', 0) }}</strong><p>Queued or in progress</p></section>
-    <section class="card stat"><h2>Pick rate</h2><strong>{{ data.lines }} <small>lines/hr</small></strong><p>Closed picking lines in the last hour</p></section>
-    <section class="card stat"><h2>Exact-pick rate</h2><strong>{{ data.accuracy ~ '%' if data.accuracy is not none else '—' }}</strong><p>Exact confirmations over all confirmations in the last hour</p></section>
-    <section class="card stat risk"><h2>SLA risk</h2><strong>{{ data.risk }}</strong><p>Open orders due by {{ data.cutoff.strftime('%H:%M UTC') }}</p></section>
+    <section class="card stat stat-open"><h2>Open orders</h2><strong>{{ data.status.get('queued', 0) + data.status.get('in progress', 0) }}</strong><p>Waiting or being picked</p></section>
+    <section class="card stat stat-pace"><h2>Picking speed</h2><strong>{{ data.lines }} <small>lines/hr</small></strong><p>Order items finished in the last hour</p></section>
+    <section class="card stat stat-accuracy"><h2>Picking accuracy</h2><strong>{{ data.accuracy ~ '%' if data.accuracy is not none else '—' }}</strong><p>Picks that matched the order in the last hour</p></section>
+    <section class="card stat risk"><h2>Due soon or late</h2><strong>{{ data.risk }}</strong><p>Open orders due by {{ data.cutoff.strftime('%H:%M UTC') }}</p></section>
   </div>
   <div class="grid">
     <section class="card">
@@ -13,12 +13,12 @@
       <div class="chart"><canvas id="orders-chart" aria-hidden="true" data-orders="{{ data.status | tojson | forceescape }}"></canvas></div>
       <dl class="status-legend">
         {% for state in ('queued', 'in progress', 'completed', 'cancelled') %}
-        <div><dt>{{ state }}</dt><dd>{{ data.status.get(state, 0) }}</dd></div>
+        <div><dt>{{ {'queued':'Waiting','in progress':'Being picked','completed':'Done','cancelled':'Cancelled'}[state] }}</dt><dd>{{ data.status.get(state, 0) }}</dd></div>
         {% endfor %}
       </dl>
     </section>
     <section class="card">
-      <h2>Picker positions</h2><p class="muted">Last confirmed scan in this warehouse · past hour · UTC</p>
+      <h2>Where pickers last scanned</h2><p class="muted">Confirmed scans in the last hour · UTC</p>
       {% if data.positions %}
       <table><thead><tr><th>Picker</th><th>Location</th><th>Time</th></tr></thead>
       <tbody>{% for name, code, time in data.positions %}<tr><td>{{ name }}</td><td>{{ code }}</td><td>{{ time.strftime('%H:%M') }}</td></tr>{% endfor %}</tbody></table>
@@ -26,17 +26,27 @@
     </section>
   </div>
   <section class="card">
-    <h2>Aisle congestion heatmap</h2><p class="muted">Scan activity by aisle segment over 15 minutes. Darker cells have more reported picks.</p>
+    <h2>Busy aisles</h2><p class="muted">Scans in the last 15 minutes. A darker colour means more scans.</p>
     {% if data.heat %}
     <div class="heat">{% for cell in data.heat %}<div style="--heat:{{ cell.intensity }}%"><span>{{ cell.label }}</span><strong>{{ cell.count }}</strong></div>{% endfor %}</div>
     {% else %}<p class="empty">Publish a layout or confirm a pick to see activity.</p>{% endif %}
   </section>
-  <section class="card">
+  <section class="card" id="orders">
     <h2>Orders</h2>
     {% if data.orders %}
+    <form class="order-filters" id="order-filters" role="search" aria-label="Filter orders" hidden>
+      <label>Find an order<input type="search" name="query" placeholder="Enter an order number" maxlength="100" autocomplete="off"></label>
+      <label>Order status<select name="status">
+        <option value="">All orders</option><option value="queued">Waiting</option>
+        <option value="in progress">Being picked</option><option value="completed">Done</option><option value="cancelled">Cancelled</option>
+      </select></label>
+      <button class="secondary" type="reset">Clear filters</button>
+    </form>
+    <p id="order-matches" class="muted" role="status" hidden></p>
     <div class="scroll"><table><thead><tr><th>Order</th><th>Status</th><th>Due (UTC)</th><th>Priority</th><th>Action</th></tr></thead><tbody>
       {% for order, state in data.orders %}
-      <tr><td>{{ order.external_ref }}</td><td>{{ state }}</td><td>
+      <tr data-order-ref="{{ order.external_ref }}" data-order-state="{{ state }}"><td>{{ order.external_ref }}</td><td>
+        <span class="status-pill" data-state="{{ state }}">{{ {'queued':'Waiting','in progress':'Being picked','completed':'Done','cancelled':'Cancelled'}.get(state, state) }}</span></td><td>
       {% if order.due_at %}
         <time datetime="{{ order.due_at.isoformat() }}">{{ order.due_at.strftime('%d %b %H:%M') }}</time>
         {% if state in ('queued', 'in progress') and order.due_at <= data.cutoff %}<strong class="due">{{ 'Overdue' if order.due_at <= data.now else 'At risk' }}</strong>{% endif %}
@@ -44,7 +54,7 @@
       </td><td>{{ order.priority }}</td><td>
       {% if state in ('queued', 'in progress') %}
       {% set target = base ~ '/orders/' ~ order.id ~ '/priority' %}
-      <details><summary>Override priority</summary>
+      <details><summary>Change priority</summary>
         <form class="action" method="post" action="{{ target }}" hx-post="{{ target }}" hx-swap="none" hx-disabled-elt="find button">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <label>Priority (0–100)<input name="value" type="number" min="0" max="100" value="{{ order.priority }}" required></label>
@@ -58,30 +68,30 @@
   </section>
   <div class="grid">
     <section class="card">
-      <h2>Exceptions inbox</h2>
+      <h2>Picks to review</h2>
       {% for outcome, location in data.exceptions %}
       {% set target = base ~ '/exceptions/' ~ outcome.id %}
-      <article class="entry"><strong>{{ 'Short pick' if outcome.mode == 'short' else 'Substitution' }} · {{ location }}</strong>
+      <article class="entry"><strong>{{ 'Missing items' if outcome.mode == 'short' else 'Replacement item' }} · {{ location }}</strong>
         <p>{{ outcome.reason }}</p>
         <form action="{{ target }}" method="post" hx-post="{{ target }}" hx-swap="none" hx-disabled-elt="find button">
-          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Acknowledge</button>
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Mark reviewed</button>
         </form>
       </article>
-      {% else %}<p class="empty">No unreviewed pick exceptions.</p>{% endfor %}
+      {% else %}<p class="empty">No picks to review.</p>{% endfor %}
     </section>
     <section class="card">
-      <h2>Wave release</h2>
+      <h2>Send picks to the team</h2>
       {% if data.held %}
       <form class="action" action="{{ base }}/waves" method="post" hx-post="{{ base }}/waves" hx-swap="none" hx-disabled-elt="find button">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <label>Wave name<input name="name" maxlength="80" required></label>
-        <fieldset><legend>Held groups</legend>
+        <label>Name this set of picks<input name="name" maxlength="80" required></label>
+        <fieldset><legend>Picks waiting to be sent</legend>
         {% for group, refs in data.held %}
           <label class="check"><input type="checkbox" name="groups" value="{{ group.id }}"> {{ refs | join(', ') }} · {{ group.task_count }} picks · {{ group.strategy }}</label>
         {% endfor %}
-        </fieldset><button>Release selected groups</button>
+        </fieldset><button>Send selected picks</button>
       </form>
-      {% else %}<p class="empty">No held groups. Manual release can be enabled in warehouse picking configuration.</p>{% endif %}
+      {% else %}<p class="empty">No picks waiting to be sent.</p>{% endif %}
     </section>
   </div>
   <p class="muted">Updated {{ data.now.strftime('%H:%M:%S UTC') }}</p>

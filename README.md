@@ -8,6 +8,8 @@ PickPlot is a multi-tenant warehouse order-picking platform. Warehouse operators
 | --- | --- |
 | ![Mobile picker showing a scan form for three USB-C cables](docs/screenshots/picker.webp) | ![Supervisor dashboard after a completed pick with order status, SLA risk, and picker location](docs/screenshots/supervisor.webp) |
 
+![Picking-plan comparison with charts for orders per hour, distance walked, and late orders](docs/screenshots/simulator.webp)
+
 ## Architecture
 
 ```mermaid

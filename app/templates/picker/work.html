@@ -2,13 +2,15 @@
   {% if message %}<p role="{{ 'alert' if error else 'status' }}" class="{{ 'error' if error else 'success' }}">{{ message }}</p>{% endif %}
   {% if workspace and workspace.task %}
     {% set work = workspace.task %}
+    <div class="pick-hero">
     <p class="eyebrow">{{ workspace.warehouse.name }} · Order {{ work.order_ref }}</p>
     <h1 id="work-title">Pick {{ work.task.quantity }} × {{ work.sku }}</h1>
     {% if work.task.tote %}<p>Put this pick in tote <strong>{{ work.task.tote }}</strong>.</p>{% endif %}
     <p class="location">Location <strong>{{ work.code }}</strong></p>
+    </div>
     {% if workspace.maps %}
-    <details class="card map" open>
-      <summary>Route from warehouse entry</summary>
+    <details class="card map">
+      <summary>Show route to the pick</summary>
       {% for map in workspace.maps %}
       <p>Floor {{ map.floor }}{% if map.next_pick %} · Next pick{% endif %}</p>
       <svg viewBox="{{ map.view_box }}" role="img" aria-label="Floor {{ map.floor }}{% if map.next_pick %}, next pick {{ work.code }}{% endif %}">
@@ -22,30 +24,38 @@
     <form id="record-pick" data-task="{{ work.task.id }}"
       class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <p>Scan with your camera or a paired Bluetooth keyboard scanner, or type the codes.</p>
-      <div class="scan-field"><label>Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+      <h2>Check your pick</h2><p>Scan the labels, or type the codes below.</p>
+      <div class="scan-field"><label><span class="step-dot" aria-hidden="true">1</span> Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
         <button type="button" data-camera-target="scan-location">Scan location</button></div>
-      <div class="scan-field"><label>Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+      <div class="scan-field"><label><span class="step-dot" aria-hidden="true">2</span> Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
         <button type="button" data-camera-target="scan-item">Scan item</button></div>
-      {% if work.lot %}<p>Assigned lot <strong>{{ work.lot }}</strong></p>{% endif %}
-      <label>Lot code<input name="lot" maxlength="64" autocomplete="off" {% if work.lot %}required{% endif %}></label>
+      {% if work.lot %}<label>Batch code · {{ work.lot }}<input name="lot" maxlength="64" autocomplete="off" required></label>{% endif %}
       {% if workspace.warehouse.rules.get("require_cycle_count") is sameas true %}<label>Units counted before picking<input name="counted" type="number" min="0" max="100000000" required></label>{% endif %}
-      <label>Quantity picked <input id="pick-quantity" name="quantity" type="number" inputmode="numeric" min="0" max="{{ work.task.quantity }}" step="1" required></label>
-      <label>Outcome <select name="mode" id="pick-mode">
+      <label for="pick-quantity"><span class="step-dot" aria-hidden="true">3</span> Quantity picked</label>
+      <div class="quantity-control">
+        <button type="button" data-quantity="-1" aria-label="Pick one fewer">−</button>
+        <input id="pick-quantity" name="quantity" type="number" inputmode="numeric" min="0" max="{{ work.task.quantity }}" step="1" required>
+        <button type="button" data-quantity="1" aria-label="Pick one more">+</button>
+      </div>
+      <details class="pick-options"{% if error %} open{% endif %}>
+        <summary>Missing items or using a replacement?</summary>
+      {% if not work.lot %}<label>Batch code (if the item has one)<input name="lot" maxlength="64" autocomplete="off"></label>{% endif %}
+      <label>How did the pick go? <select name="mode" id="pick-mode">
         <option value="complete">Complete pick</option>
-        <option value="short">Short pick</option>
-        {% if workspace.options %}<option value="substitute">Substitute item</option>{% endif %}
+        <option value="short">Some items missing</option>
+        {% if workspace.options %}<option value="substitute">Use an approved replacement</option>{% endif %}
       </select></label>
-      {% if workspace.options %}<p>Approved substitutes: {{ workspace.options | join(', ') }}.</p>{% endif %}
-      <label>Reason for short pick or substitution <input name="reason" maxlength="240"></label>
+      {% if workspace.options %}<p>Approved replacements: {{ workspace.options | join(', ') }}.</p>{% endif %}
+      <label>What happened? <input name="reason" maxlength="240"></label>
+      </details>
       <button type="submit" class="primary">Record pick</button>
     </form>
   {% else %}
-    <h1 id="work-title">No assigned picks</h1>
+    <div class="pick-hero"><h1 id="work-title">No assigned picks</h1><p>Get your next set of items when you’re ready.</p></div>
     {% if workspace %}
       {% set claim = '/picker/' ~ workspace.warehouse.id ~ '/claim' %}
       <form action="{{ claim }}" method="post" hx-post="{{ claim }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
-        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="primary">Claim next group</button>
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="primary">Get next picks</button>
       </form>
     {% endif %}
   {% endif %}

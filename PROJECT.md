@@ -99,6 +99,8 @@ mypy
 
 For integration tests without Docker, start disposable PostgreSQL and Redis. Set `DATABASE_URL` to a role that can create databases, set `REDIS_URL`, `PICKPLOT_RUN_DB_TESTS=1` and `PICKPLOT_RUN_REDIS_TESTS=1`, then run `pytest -q`.
 
+- Updated the picker and team screens with plain-language controls, colour-coded statuses, search, and a same-size team comparison shortcut.
+
 ### Status and known issues
 
 - Level 11 verified 36 PostgreSQL/Redis tests, Python Playwright picker-to-dashboard E2E, Ruff, strict mypy, and the runtime dependency audit. The read-only Locust smoke run had 47 requests and zero failures. Local Docker builds remain unverified.

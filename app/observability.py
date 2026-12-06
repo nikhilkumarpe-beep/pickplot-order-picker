@@ -1,6 +1,7 @@
 import os
 from hashlib import sha256
 from hmac import compare_digest
+from inspect import isawaitable
 from time import monotonic
 from uuid import uuid4
 
@@ -167,9 +168,13 @@ class OperationsMiddleware:
         digest = sha256(peer.encode()).hexdigest()
         namespace = app.state.rate_namespace
         try:
-            used, ttl = await redis.eval(
-                TAKE, 1, f"pickplot:rate:{namespace}:{policy}:{digest}", WINDOW
+            reply = redis.eval(
+                TAKE, 1, f"pickplot:rate:{namespace}:{policy}:{digest}", str(WINDOW)
             )
+            result: object = await reply if isawaitable(reply) else reply
+            if not isinstance(result, list) or len(result) != 2:
+                raise RedisError("Unexpected rate counter response.")
+            used, ttl = result
         except (RedisError, OSError):
             LIMITS.labels(policy, "unavailable").inc()
             return (503, 5) if policy in ("login", "write") else None

@@ -11,7 +11,7 @@
 <main>
 <header><a href="/">PickPlot WMS</a><h1>Warehouse layout editor</h1></header>
 <form id="login" class="panel fields">
-  <label>Tenant <input id="tenant" required autocomplete="organization"></label>
+  <label>Warehouse account <input id="tenant" required autocomplete="organization"></label>
   <label>Email <input id="email" type="email" required autocomplete="username"></label>
   <label>Password <input id="password" type="password" required autocomplete="current-password"></label>
   <button>Sign in</button>
@@ -23,13 +23,13 @@
     <label>Floor <input id="floor" type="number" min="-20" max="150" value="0"></label>
     <label>Grid <input id="grid" type="number" min="1" max="1000" value="20"></label>
     <label>Zoom <input id="zoom" type="range" min="0.05" max="2" step="0.05" value="1"></label>
-    <button id="reload">Reload saved layout</button><button id="validate">Validate</button><button id="save">Save layout</button>
+    <button id="reload">Reload saved layout</button><button id="validate">Check layout</button><button id="save">Save layout</button>
   </section>
   <div class="workspace">
     <section class="panel">
       <h2>Floor plan</h2>
       <div class="fields">
-        <label>Canvas tool <select id="tool"><option value="move">Move</option><option value="node">Add aisle point</option><option value="zone">Add zone</option><option value="rack">Add rack</option><option value="blocked">Add blocked area</option></select></label>
+        <label>Editing tool <select id="tool"><option value="move">Move</option><option value="node">Add aisle point</option><option value="zone">Add zone</option><option value="rack">Add rack</option><option value="blocked">Add blocked area</option></select></label>
         <label>Area label <input id="label" maxlength="80"></label>
         <label>Pick location for new point <select id="location"></select></label>
         <button id="remove" type="button">Remove selected</button>
@@ -46,7 +46,7 @@
           <label>From <select id="source"></select></label>
           <label>To <select id="target"></select></label>
           <label>Connection <select id="kind"><option value="aisle">Aisle</option><option value="stairs">Stairs</option><option value="lift">Lift</option></select></label>
-          <label>Cost <input id="cost" type="number" min="0.01" max="100000" step="any" value="1"></label>
+          <label>Travel distance <input id="cost" type="number" min="0.01" max="100000" step="any" value="1"></label>
           <label class="check"><input id="two-way" type="checkbox" checked> Two-way</label>
         </div>
         <button id="connect">Add connection</button>
@@ -69,15 +69,15 @@
         <button id="preview">Preview code</button><output id="code"></output>
       </section>
       <section class="panel">
-        <h2>Import graph</h2>
+        <h2>Upload a layout</h2>
         <label>CSV or JSON file <input id="file" type="file" accept=".csv,.json"></label>
-        <button id="import">Import draft</button>
+        <button id="import">Load layout</button>
         <a href="/static/layout-example.json" download>Example JSON</a>
         <a href="/static/layout-example.csv" download>Example CSV</a>
       </section>
     </aside>
   </div>
-  <section class="panel"><h2>Validation</h2><ul id="report" aria-live="polite"></ul></section>
+  <section class="panel"><h2>Layout checks</h2><ul id="report" aria-live="polite"></ul></section>
 </div>
 </main>
 </body>
