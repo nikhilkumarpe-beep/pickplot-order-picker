@@ -1,9 +1,13 @@
 {% extends "picker/base.html" %}
 {% block content %}
-<div class="session"><span>{{ user.display_name }}</span><form action="/picker/logout" method="post">
+<section id="sync-panel" data-owner="{{ user.id }}" data-csrf="{{ csrf }}" aria-label="Scan sync">
+  <p id="sync-status" role="status"></p><ul id="sync-conflicts"></ul>
+  <button type="button" id="sync-now">Sync queued scans</button>
+</section>
+<div class="session"><span>{{ user.display_name }}</span><form id="picker-logout" action="/picker/logout" method="post">
     <input type="hidden" name="csrf" value="{{ csrf }}"><button>Sign out</button>
 </form></div>
-<form class="warehouse" method="get" action="/picker" hx-get="/picker" hx-target="#work" hx-swap="outerHTML">
+<form class="warehouse" method="get" action="/picker" hx-get="/picker" hx-target="#work" hx-swap="outerHTML" hx-push-url="true">
   <label>Warehouse <select name="warehouse">
   {% for row in warehouses %}<option value="{{ row.id }}" {% if workspace and row.id == workspace.warehouse.id %}selected{% endif %}>{{ row.name }}</option>{% endfor %}
   </select></label>

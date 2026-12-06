@@ -1,10 +1,15 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from app.models import Warehouse
 from app.repositories.execution import ExecutionRepository, WorkItem
 from app.repositories.picking import PickingRepository
-from app.schemas.execution import PickConfirmation, PickSubmission, SubstitutionPolicy
+from app.schemas.execution import (
+    OfflinePick,
+    PickConfirmation,
+    PickSubmission,
+    SubstitutionPolicy,
+)
 from app.schemas.graph import GraphLayout
 from app.schemas.routing import RouteRequest, RouteResult
 from app.services.errors import Conflict, InvalidConfiguration, MissingResource
@@ -45,6 +50,20 @@ class PickerView:
     options: list[str]
     maps: list[FloorMap]
     navigation_error: str = ""
+    drafts: list[OfflinePick] = field(default_factory=list)
+
+
+def offline_drafts(warehouse: Warehouse, items: list[WorkItem]) -> list[OfflinePick]:
+    return [
+        OfflinePick(
+            task=item.task.id,
+            location=item.code,
+            item=item.sku,
+            quantity=item.task.quantity,
+            options=alternatives(warehouse, item.sku),
+        )
+        for item in items[:200]
+    ]
 
 
 def render_maps(layout: GraphLayout, route: RouteResult, code: str) -> list[FloorMap]:
@@ -122,12 +141,15 @@ class ExecutionService:
                 return_to_entry=False,
             )
             route = await self.routing.plan(warehouse.id, request)
-            task = next(item for item in work if item.code == route.pick_order[0])
+            rank = {code: index for index, code in enumerate(route.pick_order)}
+            work.sort(key=lambda item: rank[item.code])
+            task = work[0]
             return PickerView(
                 warehouse,
                 task,
                 alternatives(warehouse, task.sku),
                 render_maps(layout, route, task.code),
+                drafts=offline_drafts(warehouse, work),
             )
         except (InvalidConfiguration, ValueError):
             return PickerView(
@@ -136,6 +158,7 @@ class ExecutionService:
                 alternatives(warehouse, task.sku),
                 [],
                 "No route preview is available. Confirm using the location label.",
+                offline_drafts(warehouse, work),
             )
 
     async def claim(self, worker_id: UUID) -> str:

@@ -1,4 +1,4 @@
-<section id="work" aria-labelledby="work-title" hx-history="false">
+<section id="work" aria-labelledby="work-title" hx-history="false" data-warehouse="{{ workspace.warehouse.id if workspace else "" }}" data-drafts="{{ offline_drafts | tojson | forceescape }}">
   {% if message %}<p role="{{ 'alert' if error else 'status' }}" class="{{ 'error' if error else 'success' }}">{{ message }}</p>{% endif %}
   {% if workspace and workspace.task %}
     {% set work = workspace.task %}
@@ -18,7 +18,8 @@
     </details>
     {% elif workspace.navigation_error %}<p>{{ workspace.navigation_error }}</p>{% endif %}
     {% set target = '/picker/' ~ workspace.warehouse.id ~ '/tasks/' ~ work.task.id %}
-    <form class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+    <form id="record-pick" data-task="{{ work.task.id }}"
+      class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <p>Scan with your camera or a paired Bluetooth keyboard scanner, or type the codes.</p>
       <div class="scan-field"><label>Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>

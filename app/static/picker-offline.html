@@ -2,11 +2,23 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PickPlot is offline</title>
+<title>PickPlot offline</title>
 <link rel="stylesheet" href="/static/picker.css">
+<script defer src="/static/picker-sync.js"></script>
 <main>
-<h1>No connection</h1>
-<p>Reconnect to load your assigned picks and record inventory changes.</p>
-<p><a class="primary" href="/picker">Try again</a></p>
+  <h1>Working offline</h1>
+  <p>Picks from the last loaded group are available. Scans are saved on this device until the server checks them.</p>
+  <p id="sync-status" role="status"></p>
+  <ul id="sync-conflicts"></ul>
+  <form id="record-pick" class="card" hidden>
+    <h2 id="offline-pick"></h2>
+    <label>Location code <input name="location" maxlength="64" autocomplete="off" required></label>
+    <label>Item code <input name="item" maxlength="64" autocomplete="off" required></label>
+    <label>Quantity picked <input name="quantity" type="number" inputmode="numeric" min="0" step="1" required></label>
+    <label>Outcome <select name="mode" id="offline-mode"><option value="complete">Complete pick</option><option value="short">Short pick</option></select></label>
+    <label>Reason for short pick or substitution <input name="reason" maxlength="240"></label>
+    <button class="primary">Queue pick</button>
+  </form>
+  <p><a class="primary" href="/picker">Reconnect and sync</a></p>
 </main>
 </html>

@@ -32,3 +32,27 @@ class SubstitutionPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     substitutions: dict[Scan, list[Scan]] = Field(max_length=200)
+
+
+class SyncEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: UUID
+    warehouse_id: UUID
+    task_id: UUID
+    scan: PickSubmission
+
+
+class SyncResult(BaseModel):
+    event_id: UUID
+    status: Literal["applied", "conflict"]
+    detail: str
+    outcome: PickConfirmation | None = None
+
+
+class OfflinePick(BaseModel):
+    task: UUID
+    location: str
+    item: str
+    quantity: int
+    options: list[str]

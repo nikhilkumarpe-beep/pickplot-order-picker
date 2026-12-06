@@ -11,3 +11,4 @@ email-validator>=2.2,<3
 networkx>=3.4,<4
 python-multipart>=0.0.20,<1
 ortools>=9.12,<10
+websockets>=14,<17

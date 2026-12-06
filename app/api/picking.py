@@ -1,7 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
@@ -18,6 +27,7 @@ from app.schemas.picking import (
 )
 from app.services.execution import configure_substitutions
 from app.services.order_import import MAX_UPLOAD, parse_orders_csv
+from app.services.picker_events import publish_change
 from app.services.picking import PickingService
 
 router = APIRouter(prefix="/api/v1/warehouses/{warehouse_id}", tags=["picking"])
@@ -71,9 +81,16 @@ async def upload_csv(
     response_model=Claim,
     responses={204: {"description": "No unclaimed task group."}},
 )
-async def claim(service: Picking, user: Picker) -> Claim | Response:
+async def claim(
+    service: Picking, user: Picker, request: Request, background: BackgroundTasks
+) -> Claim | Response:
     result = await service.claim(user.id)
-    return result if result is not None else Response(status_code=204)
+    if result is None:
+        return Response(status_code=204)
+    background.add_task(
+        publish_change, request.app.state.redis, user.tenant_id, user.id
+    )
+    return result
 
 
 @router.put("/substitutions")

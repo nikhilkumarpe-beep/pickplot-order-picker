@@ -1,7 +1,7 @@
 "use strict";
-const CACHE = "pickplot-picker-v1";
+const CACHE = "pickplot-picker-v3";
 const ASSETS = ["/static/picker.css", "/static/picker-offline.html", "/static/picker-icon.svg",
-    "/static/picker-icon-192.png", "/static/picker-icon-512.png", "/static/picker.webmanifest", "/static/picker.js"];
+    "/static/picker-icon-192.png", "/static/picker-icon-512.png", "/static/picker.webmanifest", "/static/picker.js", "/static/picker-sync.js"];
 self.addEventListener("install", (event) => {
     event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
 });

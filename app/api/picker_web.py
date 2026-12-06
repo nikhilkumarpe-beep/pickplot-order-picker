@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from redis.asyncio import Redis
@@ -18,8 +18,9 @@ from app.repositories.layout import LayoutRepository
 from app.repositories.picking import PickingRepository
 from app.repositories.route_cache import DistanceCache
 from app.repositories.routing import RouteRepository
+from app.repositories.sync import SyncRepository
 from app.schemas.auth import Identity, Login
-from app.schemas.execution import PickSubmission
+from app.schemas.execution import PickSubmission, SyncEvent
 from app.services.auth import AuthService
 from app.services.errors import (
     Conflict,
@@ -28,7 +29,9 @@ from app.services.errors import (
     Unauthorized,
 )
 from app.services.execution import ExecutionService
+from app.services.picker_events import publish_change
 from app.services.routing import RoutingService
+from app.services.sync import reconcile
 
 router = APIRouter(prefix="/picker", include_in_schema=False)
 templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")
@@ -53,7 +56,7 @@ def render(request: Request, name: str, **values: object) -> Response:
     return response
 
 
-async def picker(request: Request, auth: AuthService) -> Identity:
+async def picker(request: Request | WebSocket, auth: AuthService) -> Identity:
     user = await auth.authenticate(request.cookies.get(COOKIE, ""))
     if user.role != Role.PICKER:
         raise Unauthorized("Sign in as a picker.")
@@ -103,6 +106,9 @@ async def screen(
         csrf=token_for(request.cookies.get(COOKIE, "")),
         message=message,
         error=error,
+        offline_drafts=[draft.model_dump(mode="json") for draft in workspace.drafts]
+        if workspace
+        else [],
     )
 
 
@@ -118,6 +124,8 @@ async def picker_home(
     try:
         user = await picker(request, auth)
     except Unauthorized:
+        if request.headers.get("HX-Request") == "true":
+            raise Unauthorized("Sign in again to continue.") from None
         return render(request, "picker/login.html")
     return await screen(request, session, user, warehouse)
 
@@ -182,7 +190,11 @@ async def logout(request: Request, auth: Auth) -> Response:
 
 @router.post("/{warehouse_id}/claim")
 async def claim(
-    warehouse_id: UUID, request: Request, auth: Auth, session: Database
+    warehouse_id: UUID,
+    request: Request,
+    auth: Auth,
+    session: Database,
+    background: BackgroundTasks,
 ) -> Response:
     user, _ = await verified_form(request, auth)
     use_case = execution(request, session, user, warehouse_id)
@@ -193,6 +205,9 @@ async def claim(
         return await screen(
             request, session, user, warehouse_id, str(error), error=True
         )
+    background.add_task(
+        publish_change, request.app.state.redis, user.tenant_id, user.id
+    )
     return await screen(request, session, user, warehouse_id, message)
 
 
@@ -203,6 +218,7 @@ async def confirm(
     request: Request,
     auth: Auth,
     session: Database,
+    background: BackgroundTasks,
 ) -> Response:
     user, form = await verified_form(request, auth)
     use_case = execution(request, session, user, warehouse_id)
@@ -225,12 +241,44 @@ async def confirm(
         return await screen(
             request, session, user, warehouse_id, str(error), error=True
         )
+    background.add_task(
+        publish_change, request.app.state.redis, user.tenant_id, user.id
+    )
     return await screen(
         request,
         session,
         user,
         warehouse_id,
         f"Recorded {outcome.mode}: {outcome.quantity} × {outcome.item}.",
+    )
+
+
+@router.post("/sync")
+async def sync(
+    event: SyncEvent,
+    request: Request,
+    auth: Auth,
+    session: Database,
+    background: BackgroundTasks,
+) -> Response:
+    enforce_origin(request)
+    user = await picker(request, auth)
+    expected = token_for(request.cookies.get(COOKIE, ""))
+    if not hmac.compare_digest(
+        expected.encode(), request.headers.get("X-Picker-CSRF", "").encode()
+    ):
+        raise HTTPException(403, "Reload the picker screen and resubmit.")
+    result, fresh = await reconcile(
+        SyncRepository(session, user),
+        execution(request, session, user, event.warehouse_id),
+        event,
+    )
+    if fresh and result.status == "applied":
+        background.add_task(
+            publish_change, request.app.state.redis, user.tenant_id, user.id
+        )
+    return JSONResponse(
+        result.model_dump(mode="json"), headers={"Cache-Control": "no-store, private"}
     )
 
 

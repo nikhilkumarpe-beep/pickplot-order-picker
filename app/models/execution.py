@@ -9,6 +9,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TenantOwned
@@ -39,4 +40,21 @@ class PickOutcome(TenantOwned, Base):
     reason: Mapped[str | None] = mapped_column(String(240))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SyncReceipt(TenantOwned, Base):
+    __tablename__ = "picker_sync_receipts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "worker_id", "event_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "worker_id"], ["workers.tenant_id", "workers.id"]
+        ),
+    )
+
+    worker_id: Mapped[UUID]
+    event_id: Mapped[UUID]
+    checksum: Mapped[str] = mapped_column(String(64))
+    result: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
     )
