@@ -2,13 +2,15 @@ import json
 import logging
 import os
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import ClassVar
 from uuid import UUID
 
 from arq import cron
-from arq.connections import RedisSettings
+from arq.connections import ArqRedis, RedisSettings
 from arq.cron import CronJob
+from arq.typing import WorkerCoroutine
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -20,7 +22,9 @@ from sqlalchemy.ext.asyncio import (
 from app.db import database_url
 from app.models import Warehouse
 from app.repositories.inventory_control import InventoryRepository
+from app.repositories.simulation import pending_runs
 from app.services.inventory_control import InventoryService
+from app.services.simulation_runs import execute
 from app.services.slotting import recommend
 
 LOGGER = logging.getLogger(__name__)
@@ -97,6 +101,35 @@ async def min_max_replenishment(ctx: dict[str, object]) -> None:
             )
 
 
+async def enqueue_simulation(identifier: UUID) -> None:
+    queue = ArqRedis.from_url(
+        os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
+        socket_connect_timeout=0.5,
+        socket_timeout=0.5,
+    )
+    queue.job_serializer = serialize
+    queue.job_deserializer = deserialize
+    try:
+        await queue.enqueue_job(
+            "simulate", str(identifier), _job_id=f"simulation:{identifier}"
+        )
+    except (RedisError, OSError):
+        LOGGER.warning("Simulation %s is waiting for a Redis connection.", identifier)
+    finally:
+        await queue.aclose()
+
+
+async def dispatch_simulations(ctx: dict[str, object]) -> None:
+    async with resources(ctx).sessions() as session:
+        jobs = await pending_runs(session, datetime.now(UTC))
+    for identifier in jobs:
+        await enqueue_simulation(identifier)
+
+
+async def simulate(ctx: dict[str, object], identifier: str) -> None:
+    await execute(resources(ctx).sessions, UUID(identifier))
+
+
 class WorkerSettings:
     redis_settings = redis_settings()
     job_serializer = staticmethod(serialize)
@@ -104,7 +137,12 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     timezone = UTC
+    functions: ClassVar[list[WorkerCoroutine]] = [simulate]
+    keep_result = 0
+    max_jobs = 3
+    job_timeout = 120
     cron_jobs: ClassVar[list[CronJob]] = [
+        cron(dispatch_simulations, second={5, 20, 35, 50}),
         cron(nightly_slotting, hour=2, minute=0),
         cron(min_max_replenishment, minute={0, 15, 30, 45}, second=20),
     ]

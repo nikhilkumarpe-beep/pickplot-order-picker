@@ -72,12 +72,16 @@ class Order(TenantOwned, Base):
         ),
         CheckConstraint("status IN ('open','completed','cancelled')", name="status"),
         CheckConstraint("priority BETWEEN 0 AND 100", name="priority"),
+        Index("ix_orders_replay_day", "tenant_id", "warehouse_id", "received_at"),
     )
 
     warehouse_id: Mapped[UUID]
     external_ref: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), server_default="open")
     priority: Mapped[int] = mapped_column(server_default="0")
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

@@ -2,6 +2,7 @@
 {% block controls %}
   {% if data %}
   <nav aria-label="Warehouse">
+    <a href="/supervisor/{{ data.warehouse.id }}/simulations">Simulator</a>
     {% if user.role.value == "admin" %}<a href="/supervisor/{{ data.warehouse.id }}/rules">Picking rules</a>{% endif %}
     {% for warehouse in warehouses %}
     <a href="/supervisor/{{ warehouse.id }}" {% if warehouse.id == data.warehouse.id %}aria-current="page"{% endif %}>{{ warehouse.name }}</a>

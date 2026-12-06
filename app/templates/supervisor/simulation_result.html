@@ -1,0 +1,20 @@
+<section id="simulation-result" class="card" aria-labelledby="simulation-title"
+  {% if result.status in ['queued', 'running'] %}
+  hx-get="/supervisor/{{ site.id }}/simulations/{{ result.id }}" hx-trigger="every 2s" hx-swap="outerHTML"
+  {% endif %}>
+  <h2 id="simulation-title">Results · {{ result.request.day }} · Layout {{ result.layout_revision }}</h2>
+  {% if result.status == 'failed' %}
+  <p role="alert">{{ result.error }}</p>
+  {% elif result.results %}
+  <div class="scroll"><table><thead><tr><th>Scenario</th><th>Pickers</th><th>Orders</th><th>Lines</th><th>Orders/hour</th><th>Meters</th><th>SLA misses</th><th>Unfinished</th></tr></thead>
+  <tbody>{% for row in result.results %}<tr><td>{{ row.label }} · {{ row.strategy }}</td><td>{{ row.pickers }}</td><td>{{ row.orders_completed }}</td><td>{{ row.lines_completed }}</td><td>{{ row.orders_per_hour }}</td><td>{{ row.distance_m }}</td><td>{{ row.sla_misses }} / {{ row.sla_eligible_orders }}</td><td>{{ row.unfinished_orders }}</td></tr>{% endfor %}</tbody></table></div>
+  <div class="grid" data-compare="{{ result.model_dump(mode='json').results | tojson | forceescape }}">
+    {% for title, metric in [('Throughput · orders/hr','orders_per_hour'),('Travel distance · m','distance_m'),('SLA misses','sla_misses')] %}
+    <section><h2>{{ title }}</h2><div class="chart"><canvas data-metric="{{ metric }}" aria-hidden="true"></canvas></div></section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p role="status">Comparison {{ result.status }}.</p>
+  <noscript><a href="?run={{ result.id }}">Reload results</a></noscript>
+  {% endif %}
+</section>

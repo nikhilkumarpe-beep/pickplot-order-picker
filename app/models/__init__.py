@@ -13,6 +13,7 @@ from app.models.operations import (
     PickGroup,
     Task,
 )
+from app.models.simulation import SimulationRun
 from app.models.supervisor import PickWave
 
 __all__ = [
@@ -29,6 +30,7 @@ __all__ = [
     "PickWave",
     "Replenishment",
     "Role",
+    "SimulationRun",
     "SlottingSnapshot",
     "StockCount",
     "SyncReceipt",

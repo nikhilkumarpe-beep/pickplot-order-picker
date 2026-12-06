@@ -1,6 +1,6 @@
 # PickPlot WMS
 
-## Level 9 — Inventory controls and slotting
+## Levels 8–10 — Picking rules, inventory control, and simulation
 
 Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. The supervisor console brings warehouse status, pick activity, exception review, and release controls together.
 
@@ -33,11 +33,15 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Th
 - Configure min/max pick faces, inspect or transfer pending replenishments, adjust balances with a reason, and read movement audit and count records through the warehouse inventory endpoints in `/docs`.
 - The arq worker checks replenishment every 15 minutes and computes ABC slotting daily at 02:00 UTC from 30 days of picked units. Slotting produces advice for existing locations and leaves inventory in place.
 
+- The SimPy simulator freezes the published layout and allocated orders for a selected UTC date, then compares strategies and picker counts over 24 hours. It measures completed orders per hour, traveled meters including return legs, and misses among orders with due times within the replay day.
+- Simulation runs are tenant-scoped and persisted before arq dispatch. A periodic dispatcher retries queued runs after Redis outages and reclaims expired worker leases. Simulations read snapshots and never change live stock.
+
 ### File tree
 
 - `app/api/`, `app/services/`, `app/repositories/` — endpoints, execution rules and scoped SQL
 - `app/models/`, `app/schemas/` — database models and request validation
 - `app/templates/picker/`, `app/static/picker*` — mobile screens, scanner, theme, offline shell and IndexedDB queue
+- `app/api/simulation.py`, `app/services/simulator.py`, `app/templates/supervisor/simulation*.html` — persisted replay and Chart.js comparisons
 - `app/api/inventory_control.py`, `app/jobs.py`, `app/services/slotting.py` — inventory operations and scheduled work
 - `app/api/rules.py`, `app/schemas/rules.py`, `app/services/rules.py` — typed rule builder and evaluation
 - `app/api/supervisor.py`, `app/repositories/supervisor.py`, `app/services/supervisor.py` — dashboard queries, access and operator actions
@@ -69,6 +73,12 @@ Open http://127.0.0.1:8000/supervisor and sign in as `supervisor@example.com` wi
 
 To demo a release, use the Admin or Supervisor bearer token in `/docs` to set a warehouse's picking configuration to `{"strategy":"discrete","manual_release":true,"sla_risk_minutes":60}`. Ingest orders with distinct references, select their held groups on the dashboard, and enter a wave name. The picker can then claim that work. Migration 0006 adds wave, priority, SLA, and review data while leaving existing groups claimable.
 
+### Inventory and simulation
+
+Use the inventory endpoints under the selected warehouse in `/docs` for lot receiving, audited adjustments, replenishment, and cycle-count review. The picker prompts for lots and the configured cycle count. A discrepancy records the count but requires a separate inventory adjustment.
+
+For a simulation, publish the layout first. The Parcel cage demo can use the included `app/static/layout-example.json`. Keep the Compose `worker` running, open **Simulator**, and choose the UTC date on which the warehouse received its allocated orders. Compare two scenarios in the browser or submit up to five through the API. Adjust meters per coordinate to the layout scale.
+
 ### Offline workflow
 
 Open the picker online first so the service worker can install and the device can save the assigned group. While offline, enter scans and quantities for those picks. A queued scan is pending until the server confirms it. On reconnect, the picker sends queued scans when the same worker is signed in. Conflicts remain visible for review.
@@ -88,6 +98,9 @@ For tests without Docker, set `DATABASE_URL` to a disposable PostgreSQL server w
 
 ### Status and known issues
 
+- Verified the Level 9 to 10 migration with seeded data, all 33 PostgreSQL and Redis tests, Ruff and strict mypy. Chromium verified rule preview and three charts from a replay processed by a separate arq worker.
+- Level 9 was verified with 31 PostgreSQL and Redis tests, including lot selection, cycle counts, replenishment, and inventory audit.
+- Simulations compare allocated demand and assume uniform walking and pick speeds. They do not model stock contention, shift breaks, equipment failures, or labor sharing across warehouses. Old order timestamps are backfilled from the earliest linked pick group when available.
 - Verified migration from seeded Level 6 data, all 27 PostgreSQL and Redis tests, Ruff, strict mypy, and Chromium chart rendering, live order refresh, priority override, and wave release.
 - Live picker positions report the last confirmed scan in this warehouse. The aisle heatmap measures scan activity over 15 minutes and assigns activity to an incident aisle segment. Locations without a mapped segment appear by location code. This is a congestion proxy.
 - PostgreSQL tests cover concurrent duplicate submissions, stale picks and stable conflicts. Redis tests check worker-specific delivery and verify that a replay emits no duplicate refresh hint.

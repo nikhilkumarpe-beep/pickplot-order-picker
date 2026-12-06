@@ -13,3 +13,4 @@ python-multipart>=0.0.20,<1
 ortools>=9.12,<10
 websockets>=14,<17
 arq>=0.28,<0.29
+simpy>=4.1,<5
