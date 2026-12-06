@@ -1,58 +1,69 @@
-import unittest
-
+import pytest
 from pydantic import ValidationError
 
-from pickplot.domain import RouteRequest, Warehouse, plan
+from pickplot.domain import (
+    Edge,
+    LocationFormat,
+    RouteRequest,
+    Rules,
+    Segment,
+    Warehouse,
+    plan,
+)
 
 
-def configuration():
-    return {
-        "name": "Distribution centre",
-        "location_format": {
-            "separator": "-",
-            "segments": [{"alphabet": "letters", "width": 1}, {"alphabet": "digits", "width": 2}],
-        },
-        "locations": ["A-01", "A-02", "B-01"],
-        "edges": [
-            {"source": "A-01", "target": "A-02", "cost": 6, "bidirectional": True},
-            {"source": "A-01", "target": "B-01", "cost": 2, "bidirectional": True},
-            {"source": "B-01", "target": "A-02", "cost": 2, "bidirectional": False},
+def configuration() -> Warehouse:
+    return Warehouse(
+        name="Distribution centre",
+        location_format=LocationFormat(
+            separator="-",
+            segments=[
+                Segment(alphabet="letters", width=1),
+                Segment(alphabet="digits", width=2),
+            ],
+        ),
+        locations=["A-01", "A-02", "B-01"],
+        edges=[
+            Edge(source="A-01", target="A-02", cost=6, bidirectional=True),
+            Edge(source="A-01", target="B-01", cost=2, bidirectional=True),
+            Edge(source="B-01", target="A-02", cost=2, bidirectional=False),
         ],
-        "strategy": "nearest_next",
-        "rules": {"max_stops": 10, "return_to_start": True},
-    }
+        strategy="nearest_next",
+        rules=Rules(max_stops=10, return_to_start=True),
+    )
 
 
-class RoutingTests(unittest.TestCase):
-    def test_uses_cost_and_respects_directions(self):
-        request = RouteRequest(start="A-01", stops=["A-02", "B-01"])
-        result = plan(Warehouse.model_validate(configuration()), request)
-        self.assertEqual(result, {
-            "path": ["A-01", "B-01", "A-02", "A-01"],
-            "pick_order": ["B-01", "A-02"],
-            "cost": 10,
-        })
+def test_uses_cost_and_respects_directions() -> None:
+    request = RouteRequest(start="A-01", stops=["A-02", "B-01"])
+    result = plan(configuration(), request)
+    assert result.path == ["A-01", "B-01", "A-02", "A-01"]
+    assert result.pick_order == ["B-01", "A-02"]
+    assert result.cost == 10
 
-    def test_listed_order(self):
-        config = configuration()
-        config["strategy"] = "listed_order"
-        config["rules"]["return_to_start"] = False
-        result = plan(Warehouse.model_validate(config), RouteRequest(start="A-01", stops=["A-02", "B-01"]))
-        self.assertEqual(result["pick_order"], ["A-02", "B-01"])
-        self.assertEqual(result["cost"], 12)
 
-    def test_rejects_unreachable_return(self):
-        config = configuration()
-        config["edges"] = [config["edges"][2]]
-        with self.assertRaisesRegex(ValueError, "No route from A-02 to B-01"):
-            plan(Warehouse.model_validate(config), RouteRequest(start="B-01", stops=["A-02"]))
+def test_listed_order() -> None:
+    config = configuration()
+    config.strategy = "listed_order"
+    config.rules.return_to_start = False
+    result = plan(config, RouteRequest(start="A-01", stops=["A-02", "B-01"]))
+    assert result.pick_order == ["A-02", "B-01"]
+    assert result.cost == 12
 
-    def test_validates_formats_and_duplicate_edges(self):
-        config = configuration()
-        config["locations"].append("ABC")
-        with self.assertRaisesRegex(ValidationError, "configured format"):
-            Warehouse.model_validate(config)
-        config = configuration()
-        config["edges"].append(config["edges"][0])
-        with self.assertRaisesRegex(ValidationError, "Duplicate"):
-            Warehouse.model_validate(config)
+
+def test_rejects_unreachable_return() -> None:
+    config = configuration()
+    config.edges = [config.edges[2]]
+    with pytest.raises(ValueError, match="No route from A-02 to B-01"):
+        plan(config, RouteRequest(start="B-01", stops=["A-02"]))
+
+
+def test_validates_formats_and_duplicate_edges() -> None:
+    config = configuration()
+    invalid = config.model_dump()
+    invalid["locations"] = [*config.locations, "ABC"]
+    with pytest.raises(ValidationError, match="configured format"):
+        Warehouse.model_validate(invalid)
+    invalid = config.model_dump()
+    invalid["edges"].append(invalid["edges"][0])
+    with pytest.raises(ValidationError, match="Duplicate"):
+        Warehouse.model_validate(invalid)

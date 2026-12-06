@@ -1,131 +1,145 @@
 import os
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from inspect import isawaitable
 from pathlib import Path
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
-import psycopg
-import redis
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from psycopg.types.json import Jsonb
-from pydantic import Field
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from pickplot.db import connect, digest, initialize
-from pickplot.domain import Model, RouteRequest, Warehouse, plan
+from pickplot.db import WarehouseRow, engine, session
+from pickplot.domain import RouteRequest, Warehouse
+from pickplot.repository import (
+    TenantRepository,
+    WarehouseRecord,
+    WarehouseRepository,
+    WarehouseSummary,
+)
+from pickplot.service import (
+    InvalidRoute,
+    Revision,
+    RoutePreview,
+    StaleRevision,
+    TenantService,
+    UnknownTenant,
+    UnknownWarehouse,
+    WarehouseService,
+)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    initialize()
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
+    await engine.dispose()
 
 
 app = FastAPI(title="PickPlot", lifespan=lifespan)
 bearer = HTTPBearer(auto_error=False)
+Database = Annotated[AsyncSession, Depends(session, scope="function")]
 
 
-class Revision(Model):
-    revision: int = Field(ge=1)
-    config: Warehouse
+async def tenant(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+    database: Database,
+) -> UUID:
+    return await TenantService(TenantRepository(database)).authenticate(
+        credentials.credentials if credentials else ""
+    )
 
 
-def tenant(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]):
-    if credentials and len(credentials.credentials) == 43:
-        with connect() as connection:
-            row = connection.execute(
-                "SELECT id FROM tenants WHERE key_digest = %s",
-                (digest(credentials.credentials),),
-            ).fetchone()
-        if row:
-            return row["id"]
-    raise HTTPException(401, "Invalid tenant key.", headers={"WWW-Authenticate": "Bearer"})
+def service(
+    tenant_id: Annotated[UUID, Depends(tenant)], database: Database
+) -> WarehouseService:
+    return WarehouseService(WarehouseRepository(database, tenant_id))
 
 
-Tenant = Annotated[UUID, Depends(tenant)]
+Service = Annotated[WarehouseService, Depends(service)]
 
 
-@app.exception_handler(psycopg.OperationalError)
-async def database_unavailable(request: Request, error: Exception):
-    return JSONResponse({"detail": "Database unavailable."}, status_code=503)
+@app.exception_handler(UnknownTenant)
+async def unauthorized(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"detail": str(error)}, 401, headers={"WWW-Authenticate": "Bearer"}
+    )
+
+
+@app.exception_handler(UnknownWarehouse)
+async def missing(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 404)
+
+
+@app.exception_handler(StaleRevision)
+async def conflict(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 409)
+
+
+@app.exception_handler(InvalidRoute)
+async def invalid_route(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": str(error)}, 422)
+
+
+@app.exception_handler(OperationalError)
+async def database_unavailable(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "Database unavailable."}, 503)
 
 
 @app.get("/", include_in_schema=False)
-def index():
-    return FileResponse(Path(__file__).with_name("index.html"), headers={"Cache-Control": "no-store"})
+async def index() -> FileResponse:
+    return FileResponse(
+        Path(__file__).with_name("index.html"), headers={"Cache-Control": "no-store"}
+    )
 
 
 @app.get("/health/ready", include_in_schema=False)
-def ready():
+async def ready() -> dict[str, str]:
     try:
-        with connect() as connection:
-            connection.execute("SELECT 1 FROM warehouses LIMIT 1")
-        with redis.Redis.from_url(
-            os.getenv("REDIS_URL", "redis://localhost:6379/0"), socket_timeout=3
+        async with engine.connect() as connection:
+            await connection.execute(select(WarehouseRow.id).limit(1))
+        async with Redis.from_url(
+            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+            socket_timeout=3,
+            socket_connect_timeout=3,
         ) as client:
-            client.ping()
-    except (psycopg.Error, redis.RedisError):
+            result = client.ping()
+            if not (await result if isawaitable(result) else result):
+                raise RedisError("PING failed")
+    except (DBAPIError, OSError, RedisError):
         raise HTTPException(503, "Storage unavailable.") from None
     return {"status": "ready"}
 
 
 @app.get("/warehouses")
-def warehouses(tenant_id: Tenant):
-    with connect() as connection:
-        return connection.execute(
-            "SELECT id, revision, config->>'name' AS name FROM warehouses "
-            "WHERE tenant_id = %s ORDER BY name, id",
-            (tenant_id,),
-        ).fetchall()
+async def warehouses(use_case: Service) -> list[WarehouseSummary]:
+    return await use_case.list()
 
 
 @app.post("/warehouses", status_code=201)
-def create(config: Warehouse, tenant_id: Tenant):
-    warehouse_id = uuid4()
-    with connect() as connection:
-        connection.execute(
-            "INSERT INTO warehouses (tenant_id, id, revision, config) VALUES (%s, %s, 1, %s)",
-            (tenant_id, warehouse_id, Jsonb(config.model_dump())),
-        )
-    return {"id": warehouse_id, "revision": 1, "config": config}
+async def create(config: Warehouse, use_case: Service) -> WarehouseRecord:
+    return await use_case.create(config)
 
 
 @app.get("/warehouses/{warehouse_id}")
-def read(warehouse_id: UUID, tenant_id: Tenant):
-    with connect() as connection:
-        row = connection.execute(
-            "SELECT id, revision, config FROM warehouses WHERE tenant_id = %s AND id = %s",
-            (tenant_id, warehouse_id),
-        ).fetchone()
-    if not row:
-        raise HTTPException(404, "Warehouse not found.")
-    return row
+async def read(warehouse_id: UUID, use_case: Service) -> WarehouseRecord:
+    return await use_case.read(warehouse_id)
 
 
 @app.put("/warehouses/{warehouse_id}")
-def update(warehouse_id: UUID, payload: Revision, tenant_id: Tenant):
-    with connect() as connection:
-        row = connection.execute(
-            "UPDATE warehouses SET revision = revision + 1, config = %s "
-            "WHERE tenant_id = %s AND id = %s AND revision = %s RETURNING id, revision, config",
-            (Jsonb(payload.config.model_dump()), tenant_id, warehouse_id, payload.revision),
-        ).fetchone()
-        if row:
-            return row
-        if connection.execute(
-            "SELECT 1 FROM warehouses WHERE tenant_id = %s AND id = %s",
-            (tenant_id, warehouse_id),
-        ).fetchone():
-            raise HTTPException(409, "The configuration changed. Reload before saving.")
-    raise HTTPException(404, "Warehouse not found.")
+async def update(
+    warehouse_id: UUID, payload: Revision, use_case: Service
+) -> WarehouseRecord:
+    return await use_case.update(warehouse_id, payload)
 
 
 @app.post("/warehouses/{warehouse_id}/routes")
-def route(warehouse_id: UUID, payload: RouteRequest, tenant_id: Tenant):
-    row = read(warehouse_id, tenant_id)
-    try:
-        result = plan(Warehouse.model_validate(row["config"]), payload)
-    except ValueError as error:
-        raise HTTPException(422, str(error)) from None
-    return {"revision": row["revision"], **result}
+async def route(
+    warehouse_id: UUID, payload: RouteRequest, use_case: Service
+) -> RoutePreview:
+    return await use_case.route(warehouse_id, payload)

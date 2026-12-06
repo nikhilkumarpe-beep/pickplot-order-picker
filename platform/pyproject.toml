@@ -1,0 +1,11 @@
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["pickplot", "migrations", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"

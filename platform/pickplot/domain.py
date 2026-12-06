@@ -5,7 +5,9 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Code = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9-]{1,48}$")]
-Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Label = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
 
 
 class Model(BaseModel):
@@ -29,7 +31,7 @@ class LocationFormat(Model):
             chunks = []
             offset = 0
             for width in widths:
-                chunks.append(code[offset:offset + width])
+                chunks.append(code[offset : offset + width])
                 offset += width
         else:
             chunks = code.split(self.separator)
@@ -69,7 +71,10 @@ class Warehouse(Model):
             raise ValueError("Every location must match the configured format.")
         directions = set()
         for edge in self.edges:
-            if not {edge.source, edge.target} <= locations or edge.source == edge.target:
+            if (
+                not {edge.source, edge.target} <= locations
+                or edge.source == edge.target
+            ):
                 raise ValueError("Each edge must connect two configured locations.")
             pairs = [(edge.source, edge.target)]
             if edge.bidirectional:
@@ -85,9 +90,17 @@ class RouteRequest(Model):
     stops: list[Code] = Field(min_length=1, max_length=100)
 
 
-def shortest_paths(edges, start):
+class RoutePlan(Model):
+    path: list[Code]
+    pick_order: list[Code]
+    cost: int
+
+
+def shortest_paths(
+    edges: defaultdict[str, list[tuple[str, int]]], start: str
+) -> tuple[dict[str, int], dict[str, str]]:
     distances = {start: 0}
-    parents = {}
+    parents: dict[str, str] = {}
     queue = [(0, start)]
     while queue:
         cost, location = heappop(queue)
@@ -102,14 +115,14 @@ def shortest_paths(edges, start):
     return distances, parents
 
 
-def plan(config: Warehouse, request: RouteRequest) -> dict:
+def plan(config: Warehouse, request: RouteRequest) -> RoutePlan:
     if len(request.stops) > config.rules.max_stops:
         raise ValueError("This warehouse limits the number of stops per route.")
     if not {request.start, *request.stops} <= set(config.locations):
         raise ValueError("Start and stops must use configured location codes.")
     if len(set(request.stops)) != len(request.stops):
         raise ValueError("Pick stops must be distinct.")
-    edges = defaultdict(list)
+    edges: defaultdict[str, list[tuple[str, int]]] = defaultdict(list)
     for edge in config.edges:
         edges[edge.source].append((edge.target, edge.cost))
         if edge.bidirectional:
@@ -124,7 +137,9 @@ def plan(config: Warehouse, request: RouteRequest) -> dict:
         if not remaining:
             target = request.start
         elif config.strategy == "nearest_next":
-            target = min(remaining, key=lambda code: (distances.get(code, float("inf")), code))
+            target = min(
+                remaining, key=lambda code: (distances.get(code, float("inf")), code)
+            )
         else:
             target = remaining[0]
         if target not in distances:
@@ -139,4 +154,4 @@ def plan(config: Warehouse, request: RouteRequest) -> dict:
             leg.append(location)
             location = parents[location]
         path.extend(reversed(leg))
-    return {"path": path, "pick_order": visited, "cost": total}
+    return RoutePlan(path=path, pick_order=visited, cost=total)

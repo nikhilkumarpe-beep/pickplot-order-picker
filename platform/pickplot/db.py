@@ -1,40 +1,57 @@
-import hashlib
+from __future__ import annotations
+
 import os
-import secrets
-from pathlib import Path
-from uuid import uuid4
+from collections.abc import AsyncIterator
+from uuid import UUID
 
-import psycopg
-from psycopg.rows import dict_row
-
-from pickplot.domain import Label
-from pydantic import TypeAdapter
+from sqlalchemy import URL, CheckConstraint, ForeignKey, LargeBinary, Text, make_url
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def connect():
-    return psycopg.connect(
-        os.getenv("DATABASE_URL", ""),
-        row_factory=dict_row,
-        connect_timeout=4,
+class Base(DeclarativeBase):
+    pass
+
+
+class TenantRow(Base):
+    __tablename__ = "tenants"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    key_digest: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
+
+
+class WarehouseRow(Base):
+    __tablename__ = "warehouses"
+    __table_args__ = (
+        CheckConstraint("revision > 0", name="warehouses_revision_check"),
+    )
+    tenant_id: Mapped[UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    revision: Mapped[int]
+    config: Mapped[dict[str, object]] = mapped_column(JSONB)
+
+
+def database_url() -> URL:
+    configured = os.environ.get("DATABASE_URL")
+    if configured:
+        return make_url(configured).set(drivername="postgresql+asyncpg")
+    return URL.create(
+        "postgresql+asyncpg",
+        username=os.environ.get("PGUSER"),
+        password=os.environ.get("PGPASSWORD"),
+        host=os.environ.get("PGHOST", "localhost"),
+        port=int(os.environ.get("PGPORT", "5432")),
+        database=os.environ.get("PGDATABASE"),
     )
 
 
-def digest(key: str) -> bytes:
-    return hashlib.sha256(key.encode("utf-8")).digest()
+engine = create_async_engine(
+    database_url(), pool_pre_ping=True, connect_args={"timeout": 4}
+)
+sessions = async_sessionmaker(engine, expire_on_commit=False)
 
 
-def initialize():
-    with connect() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(919071)")
-        connection.execute(Path(__file__).with_name("schema.sql").read_text())
-
-
-def provision(name: str) -> str:
-    name = TypeAdapter(Label).validate_python(name)
-    key = secrets.token_urlsafe(32)
-    with connect() as connection:
-        connection.execute(
-            "INSERT INTO tenants (id, name, key_digest) VALUES (%s, %s, %s)",
-            (uuid4(), name, digest(key)),
-        )
-    return key
+async def session() -> AsyncIterator[AsyncSession]:
+    async with sessions() as database, database.begin():
+        yield database

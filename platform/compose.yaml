@@ -19,17 +19,25 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
-  api:
+  migrate:
     build: .
-    environment:
+    command: ["alembic", "upgrade", "head"]
+    environment: &database_connection
       PGHOST: db
       PGDATABASE: pickplot
       PGUSER: pickplot
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    build: .
+    environment:
+      <<: *database_connection
       REDIS_URL: redis://redis:6379/0
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
+      migrate: {condition: service_completed_successfully}
 volumes:
   postgres:

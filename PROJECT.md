@@ -1,31 +1,30 @@
 # PickPlot WMS
 
-## Level 1 — Configurable warehouse and route previews
+## Level 2 — Async persistence checkpoint
 
-A Python service for configuring warehouses and previewing pick routes. The existing browser demo lives at the repository root. Run the WMS from `platform/`.
+Python 3.12 warehouse configuration and route planning. The WMS lives in `platform/`.
 
 ### Decisions
 
-- FastAPI serves the JSON API and a browser configuration screen.
-- PostgreSQL stores tenant keys as SHA-256 digests and warehouse configurations as validated JSONB.
-- Tenant identity comes from a provisioned bearer key. Warehouse reads and writes are scoped by that tenant.
-- Explicit location segments define the accepted code format. Directed weighted edges define travel.
-- Each warehouse selects listed-order routing or the nearest-next heuristic and sets its stop limit and return-to-start rule.
-- Dijkstra finds a shortest path for each leg. The nearest-next heuristic does not guarantee a globally optimal tour.
-- A revision check prevents concurrent administrators from overwriting one another's changes.
-- PostgreSQL is the source of truth. Redis is provisioned and checked by readiness for future queueing work.
+- FastAPI handlers delegate to typed services. Repositories own SQLAlchemy 2.0 async queries.
+- PostgreSQL stores validated layouts, location formats, strategies and rules in JSONB. A tenant key authenticates requests, and every warehouse query includes the authenticated tenant ID.
+- Writes commit within the request dependency before the response is sent. A conditional revision update detects concurrent edits.
+- Alembic owns schema creation. Its first migration adopts the exact Level 1 schema in place or creates it on an empty database. Back up persistent data before migrating.
+- Dijkstra finds the shortest path for each leg. The listed-order and nearest-next strategies remain configurable per warehouse.
+- Readiness checks PostgreSQL and Redis. PostgreSQL remains the source of truth.
 
 ### File tree
 
-- `platform/compose.yaml`, `Dockerfile`, `requirements.txt` — runtime
-- `platform/pickplot/api.py`, `index.html` — API and browser UI
-- `platform/pickplot/db.py`, `schema.sql`, `__main__.py` — storage and tenant provisioning
-- `platform/pickplot/domain.py` — configuration validation and weighted routing
-- `platform/tests/` — routing and API regression checks
+- `platform/compose.yaml`, `Dockerfile` — local PostgreSQL, Redis, migration and API services
+- `platform/alembic.ini`, `migrations/` — schema changes
+- `platform/pickplot/api.py`, `index.html` — HTTP handlers and configuration UI
+- `platform/pickplot/db.py`, `repository.py`, `service.py` — typed persistence and use cases
+- `platform/pickplot/domain.py`, `__main__.py` — configuration, routing and tenant provisioning
+- `platform/pyproject.toml`, `requirements-dev.txt`, `tests/` — pytest, Ruff and strict mypy
 
 ### Run
 
-From `platform/` with Docker Compose installed:
+From `platform/`, create `.env` once if needed, start Compose, then provision a tenant.
 
 ```sh
 python -c "from pathlib import Path; import secrets; Path('.env').open('x').write('POSTGRES_PASSWORD='+secrets.token_hex(24)+'\n')"
@@ -33,20 +32,22 @@ docker compose up --build -d
 docker compose exec api python -m pickplot tenant "My warehouse company"
 ```
 
-The first command creates `.env` once. Open http://127.0.0.1:8000 and paste the issued key into **Tenant key**. Select **Connect**, load the example or enter a configuration, then save and plan a route. Store the tenant key securely. Swagger is at `/docs` and readiness is at `/health/ready`.
+Open http://127.0.0.1:8000. Connect with the tenant key, configure a warehouse, save, and preview a route. See `/docs` for the API and `/health/ready` for readiness. With standalone PostgreSQL, run `alembic upgrade head` before starting Uvicorn.
 
 ### Test
 
 ```sh
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+python -m pip install -r requirements-dev.txt
+pytest -q
+ruff check .
+mypy
 ```
 
-Set `PICKPLOT_TEST_URL` to a running test instance and `DATABASE_URL` to its dedicated PostgreSQL database to include API isolation checks. The integration tests provision temporary tenants and delete their records during teardown.
+To include the API test, set `DATABASE_URL` to a dedicated migrated test database and `PICKPLOT_TEST_URL` to the running app that uses it. The test provisions and cleans up two test tenants.
 
 ### Status and known issues
 
-- Level 1 supports tenant provisioning, warehouse creation, listing, reading, updating, and route previews.
-- Verified four domain tests and one API test against PostgreSQL, including tenant isolation and concurrent revisions. Docker and Redis readiness remain unverified in this workspace.
-- PWA installation, offline sync, picker identities, inventory, order execution and audit trails are later levels.
-- The tenant key grants tenant-wide administration. Use this build locally. Per-user access, key rotation, managed migrations and operational controls are required for production.
+- Passed all five pytest tests with PostgreSQL, plus Ruff and strict mypy. Verified a clean migration and an in-place migration with existing Level 1 records.
+- Readiness returned 200 with both stores available and 503 after Redis stopped. The Docker Compose build still needs verification on a Docker host.
+- Next checkpoint covers arq, OR-Tools, and the Jinja2/HTMX/Alpine installable PWA. Existing route previews run synchronously from the caller's perspective using the current planning algorithm.
+- Operational order execution, picker identity, key rotation, offline sync and audit trails are future work. The current tenant key grants tenant-wide administration.
