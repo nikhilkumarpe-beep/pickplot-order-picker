@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --system picker
 COPY alembic.ini pyproject.toml ./
 COPY app ./app
+COPY scripts ./scripts
 COPY migrations ./migrations
 
 FROM base AS test

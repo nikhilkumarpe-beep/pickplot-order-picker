@@ -1,8 +1,8 @@
 # PickPlot WMS
 
-## Level 3 — Order ingestion and picking queue
+## Level 4 — Directed routing and Redis distance cache
 
-Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docker Compose. Level 3 applies migration 0003 to the existing WMS database and retains Level 2 layouts.
+Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docker Compose. The routing module uses the saved Level 2 graph and Level 3 pick groups. Level 4 requires no schema change.
 
 ### Decisions
 
@@ -23,12 +23,16 @@ Python 3.12, FastAPI, async SQLAlchemy 2.0, Alembic, PostgreSQL, Redis and Docke
 - Claiming locks an available group and its queued task rows with `FOR UPDATE SKIP LOCKED`. An entire group is assigned to one picker in one transaction.
 - Migration 0003 preserves existing assigned tasks and places legacy unassigned queued tasks into individual claimable groups.
 
+- Dijkstra precomputes directed distances among the entry and mapped pick locations. Redis keys include tenant, warehouse and layout revision. A missing or unavailable cache triggers a rebuild, and cached matrices expire after one hour.
+- S-shape alternates aisle direction, and largest gap orders picks from either end on two-way aisles. Both honor one-way aisle orientation. OR-Tools starts from the cheaper feasible heuristic and searches for 100 ms. The response names the solver used.
+- Each distinct pick location appears once in the service order. The walking path includes intermediate nodes and can revisit an aisle when the graph requires it.
+
 ### File tree
 
 - `app/api/`, `app/services/`, `app/repositories/` — HTTP endpoints, business rules and scoped SQL
 - `app/models/`, `app/schemas/` — SQLAlchemy models and Pydantic API schemas
 - `app/main.py`, `app/db.py`, `app/templates/`, `app/static/` — application, layout canvas and import examples
-- `app/seed.py` — idempotent local demo seed entry point
+- `app/seed.py`, `scripts/benchmark_routing.py` — demo data and repeatable routing benchmark
 - `migrations/`, `alembic.ini` — schema revisions
 - `Dockerfile`, `compose.yaml`, `requirements*.txt`, `pyproject.toml`, `tests/` — runtime and verification
 
@@ -76,6 +80,16 @@ Use `/docs` with a seeded Admin or Supervisor JWT. All paths below are relative 
 
 Send a unique `Idempotency-Key` on each new ingestion. A successful replay returns the original response. Reusing a committed key with different order data returns 409. The e-commerce SKU is `USB-C`, retail is `MUG-12`, and cold-chain is `FZ-PEAS`. The cold-chain seed uses zone picking. Switch it to discrete or batch before ingesting at Level 3.
 
+### Routing and benchmark
+
+The `ecom` editor example maps the seeded pick location. Prewarm with `POST /api/v1/warehouses/{id}/routing/matrix`. Send `{"locations":["C-A-01","C-B-01"],"algorithm":"ortools","return_to_entry":true}` to `POST /api/v1/warehouses/{id}/routing/plan` as Admin or Supervisor. The options also accept `s_shape`, `largest_gap`, and `aisle_axis` (`x` groups vertical aisles, `y` groups horizontal ones). Use `POST /api/v1/warehouses/{id}/pick-groups/{group_id}/route` with the routing options for an assigned group. Pickers may route their own assignments.
+
+```sh
+python -m scripts.benchmark_routing --orders 30 --lines 50 --seed 42
+```
+
+The warm-matrix benchmark uses a fixed-seed, 169-terminal mixed-direction layout. Solver p95 was 2.80 ms for S-shape, 5.84 ms for largest gap, and 111.06 ms for OR-Tools. A separate local HTTP run with PostgreSQL and Redis measured 37.96, 30.68 and 140.73 ms p95 respectively. Cold matrix prewarm took 50.09 ms for this layout.
+
 ### Test
 
 ```sh
@@ -85,11 +99,10 @@ ruff check .
 mypy
 ```
 
-For a local non-Docker test run, set `DATABASE_URL` to a disposable PostgreSQL server with a role that can create databases, set `PICKPLOT_RUN_DB_TESTS=1`, and run `pytest -q`.
+For a local non-Docker test run, set `DATABASE_URL` to a disposable PostgreSQL server with a role that can create databases, set `PICKPLOT_RUN_DB_TESTS=1`, and run `pytest -q`. Set `PICKPLOT_RUN_REDIS_TESTS=1` and `REDIS_URL` to exercise real cache assertions.
 
 ### Status and known issues
 
-- PostgreSQL coverage includes concurrent stock allocation, idempotent replays, CSV batch grouping, and exactly 100 simultaneous successful claims with no duplicate task IDs. A separately locked group was skipped and became claimable after release.
-- Migration 0003 was checked against populated Level 2 data. Ruff, strict mypy and all 13 pytest tests passed.
-- Docker Compose remains unverified on a Docker host. Reservations and claims remain recorded after a client disconnects. Task completion, stock release, claim recovery, routing optimization, and execution PWA are later levels.
-- Batch groups are formed within each ingestion request. Combining orders from separate requests, worker-level login rate limits, and database row-level security remain future work.
+- Passed 20 pytest tests, including Hypothesis route properties, one-way and blocked edges, assigned-group visibility and Redis revision keys. Ruff, strict mypy and Alembic model comparison passed.
+- The 300 ms target was met for warm routes in the stated benchmark. Cold matrix cost scales with the number of mapped locations. OR-Tools uses a bounded search and does not guarantee global optimality.
+- Compose remains unverified on a Docker host. Execution PWA, task completion, claim recovery, and background queue workers remain future work.

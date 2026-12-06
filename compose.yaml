@@ -44,7 +44,10 @@ services:
     environment:
       <<: *database
       PICKPLOT_RUN_DB_TESTS: "1"
+      PICKPLOT_RUN_REDIS_TESTS: "1"
+      REDIS_URL: redis://redis:6379/1
     depends_on:
       db: {condition: service_healthy}
+      redis: {condition: service_healthy}
 volumes:
   data:

@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from redis.asyncio import Redis
+from redis.asyncio.retry import Retry
+from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 from app.api.picking import router as picking_router
 from app.api.routes import router
+from app.api.routing import router as routing_router
 from app.db import database_url
 from app.models import Tenant
 from app.services.errors import (
@@ -39,9 +42,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.jwt_secret = secret
+    redis = Redis.from_url(
+        os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        socket_timeout=0.25,
+        socket_connect_timeout=0.25,
+        retry=Retry(NoBackoff(), 0),
+    )
+    app.state.redis = redis
     try:
         yield
     finally:
+        await redis.aclose()
         await engine.dispose()
 
 
@@ -58,6 +69,7 @@ def error_response(
 app = FastAPI(title="PickPlot WMS", lifespan=lifespan)
 app.include_router(router)
 app.include_router(picking_router)
+app.include_router(routing_router)
 app.mount(
     "/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static"
 )
@@ -86,14 +98,10 @@ async def ready(request: Request) -> JSONResponse:
         engine: AsyncEngine = request.app.state.engine
         async with engine.connect() as connection:
             await connection.execute(select(Tenant.id).limit(1))
-        async with Redis.from_url(
-            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
-            socket_timeout=3,
-            socket_connect_timeout=3,
-        ) as client:
-            ping = client.ping()
-            if not (await ping if isawaitable(ping) else ping):
-                raise RedisError("PING failed")
+        redis: Redis = request.app.state.redis
+        ping = redis.ping()
+        if not (await ping if isawaitable(ping) else ping):
+            raise RedisError("PING failed")
     except (SQLAlchemyError, OSError, RedisError):
         return JSONResponse({"status": "unavailable"}, 503)
     return JSONResponse({"status": "ready"})
