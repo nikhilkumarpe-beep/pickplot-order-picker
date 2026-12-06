@@ -30,7 +30,7 @@ services:
       db: {condition: service_healthy}
   app:
     build: .
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${PICKPLOT_PORT:-8000}:8000"]
     environment:
       <<: *database
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
