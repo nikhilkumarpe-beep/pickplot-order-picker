@@ -18,6 +18,10 @@ class Warehouse(TenantOwned, Base):
     name: Mapped[str] = mapped_column(String(120))
     location_pattern: Mapped[str] = mapped_column(String(120))
     layout: Mapped[dict[str, object]] = mapped_column(JSONB)
+    layout_graph: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True
+    )
+    layout_revision: Mapped[int] = mapped_column(server_default="0")
     picking_strategy: Mapped[str] = mapped_column(String(80))
     rules: Mapped[dict[str, object]] = mapped_column(JSONB)
 

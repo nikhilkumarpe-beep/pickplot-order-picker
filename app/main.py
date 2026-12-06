@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -55,6 +56,9 @@ def error_response(
 
 app = FastAPI(title="PickPlot WMS", lifespan=lifespan)
 app.include_router(router)
+app.mount(
+    "/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static"
+)
 for exception, status in [
     (Unauthorized, 401),
     (MissingResource, 404),
@@ -67,6 +71,11 @@ for exception, status in [
 @app.get("/", include_in_schema=False)
 async def home(request: Request) -> Response:
     return templates.TemplateResponse(request, "index.html")
+
+
+@app.get("/layout-editor", include_in_schema=False)
+async def editor(request: Request) -> Response:
+    return templates.TemplateResponse(request, "layout.html")
 
 
 @app.get("/health/ready", include_in_schema=False)

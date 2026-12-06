@@ -20,7 +20,7 @@ from app.models import (
     Zone,
 )
 from app.services.auth import hash_password
-from app.services.layout import location_rule
+from app.services.naming import location_rule
 
 
 @dataclass(frozen=True)

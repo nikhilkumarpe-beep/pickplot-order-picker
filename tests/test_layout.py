@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models import AuditLog, Location, Warehouse, Worker
 from app.services.errors import InvalidConfiguration
-from app.services.layout import location_rule
+from app.services.naming import location_rule
 
 
 def test_location_patterns() -> None:

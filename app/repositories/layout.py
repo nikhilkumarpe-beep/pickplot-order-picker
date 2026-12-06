@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AuditLog, Location, Warehouse, Zone
+from app.schemas.graph import LayoutSave
 from app.schemas.layout import LocationCreate
 
 
@@ -21,13 +22,33 @@ class LayoutRepository:
         )
         return list(rows)
 
-    async def warehouse(self, warehouse_id: UUID) -> Warehouse | None:
-        rows = await self.session.scalars(
-            select(Warehouse).where(
-                Warehouse.tenant_id == self.tenant_id, Warehouse.id == warehouse_id
+    async def warehouse(
+        self, warehouse_id: UUID, *, lock: bool = False
+    ) -> Warehouse | None:
+        stmt = select(Warehouse).where(
+            Warehouse.tenant_id == self.tenant_id, Warehouse.id == warehouse_id
+        )
+        if lock:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return (await self.session.scalars(stmt)).one_or_none()
+
+    async def store_graph(
+        self, row: Warehouse, data: LayoutSave, worker_id: UUID
+    ) -> None:
+        row.layout_graph = data.graph.model_dump()
+        row.location_pattern = data.pattern
+        row.layout_revision += 1
+        self.session.add(
+            AuditLog(
+                tenant_id=self.tenant_id,
+                worker_id=worker_id,
+                action="layout.saved",
+                entity_type="warehouse",
+                entity_id=row.id,
+                details={"revision": row.layout_revision},
             )
         )
-        return rows.one_or_none()
+        await self.session.flush()
 
     async def zones(self, warehouse_id: UUID) -> list[Zone]:
         rows = await self.session.scalars(

@@ -1,0 +1,9 @@
+type,entry,grid,id,x,y,floor,location_code,source,target,bidirectional,kind,cost,label,width,height
+layout,entry,20,,,,,,,,,,,,,
+node,,,entry,160,120,0,,,,,,,,,
+node,,,lower,320,120,0,C-A-01,,,,,,,,
+node,,,upper,320,120,1,C-B-01,,,,,,,,
+edge,,,,,,,,entry,lower,true,aisle,16,,,
+edge,,,,,,,,lower,upper,true,lift,30,,,
+area,,,packing,80,180,0,,,,,zone,,Packing,200,100
+area,,,shelf,120,200,1,,,,,rack,,Shelves,140,40
