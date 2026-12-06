@@ -4,28 +4,34 @@
     {% set work = workspace.task %}
     <div class="pick-hero">
     <p class="eyebrow">{{ workspace.warehouse.name }} · Order {{ work.order_ref }}</p>
-    <h1 id="work-title">Pick {{ work.task.quantity }} × {{ work.sku }}</h1>
+    <h1 id="work-title">Pick {{ work.task.quantity }} × {{ work.product_name }}</h1>
     {% if work.task.tote %}<p>Put this pick in tote <strong>{{ work.task.tote }}</strong>.</p>{% endif %}
-    <p class="location">Location <strong>{{ work.code }}</strong></p>
+    <p class="location"><strong>{{ work.zone_name }}</strong> · {{ 'Ground floor' if work.floor == 0 else 'Floor ' ~ work.floor }}</p>
+    <p>Shelf label <strong>{{ work.code }}</strong></p>
     </div>
     {% if workspace.maps %}
-    <details class="card map">
-      <summary>Show route to the pick</summary>
+    <section class="card map" aria-labelledby="route-title">
+      <h2 id="route-title">Route to your pick</h2>
+      <p>Start at the entrance and follow the purple line to your shelf.</p>
+      <div class="map-legend"><span><i class="start-dot"></i> Entrance</span><span><i class="pick-dot"></i> Your shelf</span></div>
       {% for map in workspace.maps %}
-      <p>Floor {{ map.floor }}{% if map.next_pick %} · Next pick{% endif %}</p>
-      <svg viewBox="{{ map.view_box }}" role="img" aria-label="Floor {{ map.floor }}{% if map.next_pick %}, next pick {{ work.code }}{% endif %}">
+      <p class="map-floor">{{ 'Ground floor' if map.floor == 0 else 'Floor ' ~ map.floor }}{% if map.next_pick %} · {{ work.zone_name }}{% endif %}</p>
+      <svg viewBox="{{ map.view_box }}" role="img" aria-label="Route on floor {{ map.floor }}{% if map.next_pick %} to shelf {{ work.code }}{% endif %}">
+        {% for area in map.areas %}<rect x="{{ area.x }}" y="{{ area.y }}" width="{{ area.width }}" height="{{ area.height }}" rx="6" class="map-area" data-kind="{{ area.kind }}"/>{% endfor %}
+        {% for a, b in map.aisles %}<line x1="{{ a.x }}" y1="{{ a.y }}" x2="{{ b.x }}" y2="{{ b.y }}" class="map-aisle" vector-effect="non-scaling-stroke"/>{% endfor %}
         {% for path in map.paths %}<polyline points="{{ path }}" fill="none" class="route-line" vector-effect="non-scaling-stroke"/>{% endfor %}
-        {% if map.next_pick %}<circle cx="{{ map.next_pick.x }}" cy="{{ map.next_pick.y }}" r="4" class="map-pick" vector-effect="non-scaling-stroke"/>{% endif %}
+        {% if map.start %}<circle cx="{{ map.start.x }}" cy="{{ map.start.y }}" r="6" class="map-start" vector-effect="non-scaling-stroke"/>{% endif %}
+        {% if map.next_pick %}<circle cx="{{ map.next_pick.x }}" cy="{{ map.next_pick.y }}" r="7" class="map-pick" vector-effect="non-scaling-stroke"/>{% endif %}
       </svg>
       {% endfor %}
-    </details>
+    </section>
     {% elif workspace.navigation_error %}<p>{{ workspace.navigation_error }}</p>{% endif %}
     {% set target = '/picker/' ~ workspace.warehouse.id ~ '/tasks/' ~ work.task.id %}
     <form id="record-pick" data-task="{{ work.task.id }}"
       class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <h2>Check your pick</h2><p>Scan each label, or type the code shown below.</p>
-      <div class="scan-field"><div class="scan-input"><label><span class="step-dot" aria-hidden="true">1</span> Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" aria-describedby="expected-shelf" required></label><small id="expected-shelf">Look for {{ work.code }}</small></div>
+      <div class="scan-field"><div class="scan-input"><label><span class="step-dot" aria-hidden="true">1</span> Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" aria-describedby="expected-shelf" required></label><small id="expected-shelf">This code is printed on the shelf label: {{ work.code }}</small></div>
         <button type="button" data-camera-target="scan-location">Scan location</button></div>
       <div class="scan-field"><div class="scan-input"><label><span class="step-dot" aria-hidden="true">2</span> Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" aria-describedby="expected-item" required></label><small id="expected-item">Look for {{ work.sku }}</small></div>
         <button type="button" data-camera-target="scan-item">Scan item</button></div>
@@ -58,5 +64,6 @@
         <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="primary">Get next picks</button>
       </form>
     {% endif %}
+    <p><a href="/static/practice.html">Try a sample route</a></p>
   {% endif %}
 </section>

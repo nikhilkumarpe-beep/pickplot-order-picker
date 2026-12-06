@@ -16,6 +16,7 @@ from app.models import (
     StockCount,
     Task,
     Worker,
+    Zone,
 )
 
 
@@ -27,6 +28,9 @@ class WorkItem:
     code: str
     order_ref: str
     lot: str | None
+    product_name: str
+    zone_name: str
+    floor: int
 
 
 class ExecutionRepository:
@@ -42,10 +46,20 @@ class ExecutionRepository:
         self.warehouse_id = warehouse_id
         self.worker_id = worker_id
 
-    def _assigned(self) -> Select[tuple[Task, str, UUID, str, str, str | None]]:
+    def _assigned(
+        self,
+    ) -> Select[tuple[Task, str, UUID, str, str, str | None, str, str, int]]:
         return (
             select(
-                Task, SKU.code, SKU.id, Location.code, Order.external_ref, Inventory.lot
+                Task,
+                SKU.code,
+                SKU.id,
+                Location.code,
+                Order.external_ref,
+                Inventory.lot,
+                SKU.name,
+                Zone.name,
+                Location.level,
             )
             .join(
                 OrderLine,
@@ -68,6 +82,12 @@ class ExecutionRepository:
                 (Task.tenant_id == Location.tenant_id)
                 & (Task.warehouse_id == Location.warehouse_id)
                 & (Task.location_id == Location.id),
+            )
+            .join(
+                Zone,
+                (Location.tenant_id == Zone.tenant_id)
+                & (Location.warehouse_id == Zone.warehouse_id)
+                & (Location.zone_id == Zone.id),
             )
             .outerjoin(
                 Inventory,

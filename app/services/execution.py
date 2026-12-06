@@ -11,7 +11,7 @@ from app.schemas.execution import (
     PickSubmission,
     SubstitutionPolicy,
 )
-from app.schemas.graph import GraphLayout
+from app.schemas.graph import Area, GraphLayout
 from app.schemas.routing import RouteRequest, RouteResult
 from app.services.errors import Conflict, InvalidConfiguration, MissingResource
 from app.services.picking import PickingService
@@ -41,6 +41,9 @@ class FloorMap:
     floor: int
     paths: list[str]
     next_pick: Marker | None
+    start: Marker | None
+    aisles: list[tuple[Marker, Marker]]
+    areas: list[Area]
     view_box: str
 
 
@@ -72,20 +75,45 @@ def offline_drafts(warehouse: Warehouse, items: list[WorkItem]) -> list[OfflineP
 
 def render_maps(layout: GraphLayout, route: RouteResult, code: str) -> list[FloorMap]:
     nodes = {node.id: node for node in layout.nodes}
-    route_floors = sorted({nodes[node].floor for node in route.path})
     maps = []
     next_node = next(
         (node for node in nodes.values() if node.location_code == code), None
     )
+    path = route.path
+    if next_node is not None and next_node.id in path:
+        path = path[: path.index(next_node.id) + 1]
+    route_floors = list(dict.fromkeys(nodes[node].floor for node in path))
     for floor in route_floors:
         visible = [node for node in nodes.values() if node.floor == floor]
-        x = min(p.x for p in visible)
-        y = min(p.y for p in visible)
-        width = max(16, max(p.x for p in visible) - x)
-        height = max(16, max(p.y for p in visible) - y)
+        areas = [area for area in layout.areas if area.floor == floor]
+        x = min([point.x for point in visible] + [area.x for area in areas])
+        y = min([point.y for point in visible] + [area.y for area in areas])
+        width = max(
+            16,
+            max(
+                [point.x for point in visible] + [area.x + area.width for area in areas]
+            )
+            - x,
+        )
+        height = max(
+            16,
+            max(
+                [point.y for point in visible]
+                + [area.y + area.height for area in areas]
+            )
+            - y,
+        )
+        aisles = [
+            (
+                Marker(nodes[edge.source].x, nodes[edge.source].y),
+                Marker(nodes[edge.target].x, nodes[edge.target].y),
+            )
+            for edge in layout.edges
+            if nodes[edge.source].floor == nodes[edge.target].floor == floor
+        ]
         segments: list[list[str]] = []
         current: list[str] = []
-        for identifier in route.path:
+        for identifier in path:
             node = nodes[identifier]
             if node.floor == floor:
                 current.append(f"{node.x},{node.y}")
@@ -104,7 +132,12 @@ def render_maps(layout: GraphLayout, route: RouteResult, code: str) -> list[Floo
                 floor,
                 [" ".join(segment) for segment in segments],
                 marker,
-                f"{x - 8} {y - 8} {width + 16} {height + 16}",
+                Marker(nodes[path[0]].x, nodes[path[0]].y)
+                if nodes[path[0]].floor == floor
+                else None,
+                aisles,
+                areas,
+                f"{x - 16} {y - 16} {width + 32} {height + 32}",
             )
         )
     return maps
@@ -166,7 +199,7 @@ class ExecutionService:
                 task,
                 alternatives(warehouse, task.sku),
                 [],
-                "No route preview is available. Confirm using the location label.",
+                "No walking route is available for this pick. Follow the shelf label above.",
                 offline_drafts(warehouse, work),
             )
 

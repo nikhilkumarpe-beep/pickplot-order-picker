@@ -45,6 +45,13 @@ def test_picker_and_supervisor_end_to_end() -> None:
             picker.get_by_label("Password").fill(password)
             picker.get_by_role("button", name="Sign in").click()
             expect(picker.get_by_role("heading", name="Pick 3 × USB-C")).to_be_visible()
+            expect(
+                picker.get_by_role("heading", name="Route to your pick")
+            ).to_be_visible()
+            expect(picker.locator(".route-line")).to_be_visible()
+            expect(
+                picker.get_by_text("Ground floor · Packing area", exact=True)
+            ).to_be_visible()
             if screenshots:
                 picker.screenshot(
                     path=Path(screenshots) / "picker.png", animations="disabled"

@@ -40,3 +40,10 @@ button:disabled { background: #eeeaf5; color: #575065; cursor: default; }
 .feedback:not(:empty) { padding: .65rem; background: #fff1dd; color: #783700; border-radius: .5rem; }
 .feedback:empty,.back:empty { display: none; }
 a { color: var(--purple); font-weight: 700; }
+.practice-map { display:block; width:100%; max-height:320px; background:#f5f2fc; border:1px solid var(--line); border-radius:.8rem; }
+.practice-map text { fill:#302452; font-size:13px; font-weight:700; }
+.floor-area { fill:#e5def9; }
+.floor-aisle { stroke:#c1b5db; stroke-width:8; stroke-linecap:round; }
+.floor-route { fill:none; stroke:#5133ab; stroke-width:6; stroke-linecap:round; stroke-linejoin:round; }
+.floor-start { fill:#00785e; stroke:#fff; stroke-width:2; }
+.floor-shelf { fill:#ffb274; stroke:#4c2a09; stroke-width:2; }
