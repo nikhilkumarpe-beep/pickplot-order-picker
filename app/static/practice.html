@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try a pick · PickPlot</title>
+  <link rel="stylesheet" href="practice.css">
+  <script src="practice.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand"><span aria-hidden="true">P</span> PickPlot</p>
+      <h1>Try your first pick</h1>
+      <p>Collect three USB-C cables for a sample order.</p>
+      <p class="note">Practice only. Your real orders and stock stay the same.</p>
+    </header>
+
+    <ol class="steps" aria-label="Pick steps">
+      <li aria-current="step">Find the shelf</li>
+      <li>Check the item</li>
+      <li>Pack and save</li>
+    </ol>
+
+    <noscript><p>Turn on JavaScript in your browser to try the sample order.</p></noscript>
+    <section class="card" data-step="0" aria-labelledby="shelf-title">
+      <h2 id="shelf-title" tabindex="-1">Find shelf C-A-01</h2>
+      <p>Click the shelf label to practice scanning it.</p>
+      <button type="button" data-next="1">Scan shelf C-A-01</button>
+    </section>
+
+    <section class="card" data-step="1" aria-labelledby="item-title" hidden>
+      <h2 id="item-title" tabindex="-1">Check the item label</h2>
+      <p>The order needs USB-C cables. Choose the matching label.</p>
+      <div class="actions">
+        <button type="button" data-next="2">Scan USB-C</button>
+        <button type="button" data-wrong>Scan HDMI</button>
+      </div>
+      <p id="item-feedback" class="feedback" role="status"></p>
+    </section>
+
+    <section class="card" data-step="2" aria-labelledby="pack-title" hidden>
+      <h2 id="pack-title" tabindex="-1">Pack three cables</h2>
+      <p id="quantity-progress" role="status">0 of 3 packed</p>
+      <div class="actions">
+        <button type="button" id="pack">Pack one cable</button>
+        <button type="button" data-next="3" id="save" disabled>Save pick</button>
+      </div>
+    </section>
+
+    <section class="card done" data-step="3" aria-labelledby="done-title" hidden>
+      <h2 id="done-title" tabindex="-1">Sample order complete</h2>
+      <p>You picked <strong>3 × USB-C</strong> from <strong>C-A-01</strong>. In the warehouse app, the team can now see that the order is done.</p>
+      <button type="button" data-next="0">Try again</button>
+    </section>
+    <p class="back"><a href="/" data-app-link hidden>Back to PickPlot</a></p>
+  </main>
+</body>
+</html>

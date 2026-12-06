@@ -24,10 +24,10 @@
     <form id="record-pick" data-task="{{ work.task.id }}"
       class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <h2>Check your pick</h2><p>Scan the labels, or type the codes below.</p>
-      <div class="scan-field"><label><span class="step-dot" aria-hidden="true">1</span> Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+      <h2>Check your pick</h2><p>Scan each label, or type the code shown below.</p>
+      <div class="scan-field"><div class="scan-input"><label><span class="step-dot" aria-hidden="true">1</span> Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" aria-describedby="expected-shelf" required></label><small id="expected-shelf">Look for {{ work.code }}</small></div>
         <button type="button" data-camera-target="scan-location">Scan location</button></div>
-      <div class="scan-field"><label><span class="step-dot" aria-hidden="true">2</span> Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+      <div class="scan-field"><div class="scan-input"><label><span class="step-dot" aria-hidden="true">2</span> Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" aria-describedby="expected-item" required></label><small id="expected-item">Look for {{ work.sku }}</small></div>
         <button type="button" data-camera-target="scan-item">Scan item</button></div>
       {% if work.lot %}<label>Batch code · {{ work.lot }}<input name="lot" maxlength="64" autocomplete="off" required></label>{% endif %}
       {% if workspace.warehouse.rules.get("require_cycle_count") is sameas true %}<label>Units counted before picking<input name="counted" type="number" min="0" max="100000000" required></label>{% endif %}
@@ -51,7 +51,7 @@
       <button type="submit" class="primary">Record pick</button>
     </form>
   {% else %}
-    <div class="pick-hero"><h1 id="work-title">No assigned picks</h1><p>Get your next set of items when you’re ready.</p></div>
+    <div class="pick-hero"><h1 id="work-title">No assigned picks</h1><p>You’re all caught up. Check for more items when you’re ready.</p></div>
     {% if workspace %}
       {% set claim = '/picker/' ~ workspace.warehouse.id ~ '/claim' %}
       <form action="{{ claim }}" method="post" hx-post="{{ claim }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">

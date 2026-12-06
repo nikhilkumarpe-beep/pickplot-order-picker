@@ -25,12 +25,18 @@ flowchart TD
 
 PostgreSQL holds tenant-scoped stock, reservations, orders, audit history and simulation snapshots. Redis supports rate limiting, routing cache, WebSocket notifications and arq jobs. The worker runs replenishment planning, slotting recommendations and SimPy replays.
 
+## Try a pick
+
+Open `app/static/practice.html` from the extracted project and follow the three steps in your browser. It uses sample data and works without Docker or a login.
+
 ## Run locally
 
 ### Windows quick start
 
 1. Open Docker Desktop and wait for it to finish starting.
-2. In the extracted or cloned PickPlot folder, open PowerShell and run:
+2. In the extracted PickPlot folder, double-click **Open-PickPlot.cmd**. Choose **Y** to create sample accounts and an order, or press Enter to open the app directly.
+
+You can also launch it from PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-PickPlot.ps1
