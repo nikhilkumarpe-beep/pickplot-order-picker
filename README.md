@@ -1,6 +1,6 @@
 # PickPlot WMS
 
-[![WMS CI](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml/badge.svg?branch=wms-level-11)](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml)
+[![WMS CI](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml/badge.svg?branch=main)](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml)
 
 PickPlot is a multi-tenant warehouse order-picking platform. Warehouse operators configure locations and routing, ingest orders, release work, and monitor picking. The installable mobile picker supports barcode scanning and stores scans locally during connectivity loss.
 
@@ -28,7 +28,7 @@ PostgreSQL holds tenant-scoped stock, reservations, orders, audit history and si
 Requires Python 3.12 and Docker Compose.
 
 ```sh
-git clone --branch wms-level-11 https://github.com/nikhilkumarpe-beep/pickplot-order-picker.git
+git clone https://github.com/nikhilkumarpe-beep/pickplot-order-picker.git
 cd pickplot-order-picker
 python -c "import secrets; from pathlib import Path; Path('.env').open('x').write('POSTGRES_PASSWORD='+secrets.token_hex(24)+'\nJWT_SECRET='+secrets.token_hex(32)+'\n')"
 docker compose up --build -d
