@@ -550,3 +550,28 @@ textarea:focus {
         opacity: 1;
     }
 }
+.disruption-panel {
+    padding: 1rem;
+    margin-bottom: 1rem;
+    border: 1px solid #6756a3;
+    border-radius: 0.75rem;
+    background: #242146;
+}
+.disruption-panel label, .disruption-panel p {
+    display: block;
+    margin-top: 0.5rem;
+}
+.disruption-panel select {
+    width: 100%;
+    padding: 0.65rem;
+    margin-top: 0.35rem;
+    border: 1px solid #aa97e1;
+    border-radius: 0.4rem;
+    background: #1c1834;
+    color: #f8fafc;
+    font: inherit;
+}
+.grid-cell.baseline-path { outline: 1px dashed #d3c4ff; outline-offset: -3px; }
+.grid-cell.closed-cell {
+    background: repeating-linear-gradient(135deg, #d45643 0 6px, #621d31 6px 12px);
+}

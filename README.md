@@ -18,6 +18,7 @@ PickPlot turns a core data-structures concept into an interactive application. A
 - BFS shortest-path routing
 - Obstacle-aware navigation
 - Animated route reconstruction
+- Aisle closure simulator with shortest-detour comparison and unreachable-target feedback
 - Step-count and execution-time metrics
 - Input validation and error handling
 - Responsive browser interface
@@ -73,6 +74,12 @@ With Node.js 20 or later, run `node --test tests/*.test.cjs`. The suite covers s
 To capture a screenshot, load an example, select **Find Optimal Route**, and wait for the animation to finish. Capture the grid, highlighted route, step count, and JSON output in one frame. Save it as `docs/pickplot-route.png` and embed it here.
 
 For a GitHub Pages demo, open **Settings → Pages**, select **Deploy from a branch**, choose `main` and `/ (root)`, then save. After the Pages deployment succeeds, add the published URL to this section and the repository’s About panel.
+
+## Aisle closure simulator
+
+Find a route and select an interior cell under **Aisle closure simulator**. The closed cell is striped, the original route is dashed, and any alternate path animates in green. The panel compares step counts or reports that the target is unreachable. Select **No closure** to restore the baseline. The input and baseline JSON output remain available for comparison.
+
+See the [BFS reference](https://cp-algorithms.com/graph/breadth-first-search.html) for shortest paths in unweighted graphs. PickPlot models one temporary cell closure and assigns equal cost to every orthogonal move.
 
 ## Example input
 

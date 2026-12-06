@@ -84,6 +84,9 @@ const elements = {
     timeVal: document.getElementById('time-val'),
     stepsVal: document.getElementById('steps-val'),
     errorModal: document.getElementById('error-modal'),
+    disruptionPanel: document.getElementById('disruption-panel'),
+    blockedCell: document.getElementById('blocked-cell'),
+    disruptionResult: document.getElementById('disruption-result'),
     btnCloseModal: document.getElementById('btn-close-modal')
 };
 
@@ -157,13 +160,21 @@ function parseScenario(input) {
 }
 
 let animationTimers = [];
+let baseline = null;
 
 function clearResult() {
-    animationTimers.forEach(timer => clearTimeout(timer));
-    animationTimers = [];
+    baseline = null;
+    elements.disruptionPanel.classList.add('hidden');
+    elements.disruptionResult.textContent = '';
+    cancelAnimation();
     elements.jsonOutput.value = '';
     elements.metrics.classList.add('hidden');
     elements.errorModal.classList.add('hidden');
+}
+
+function cancelAnimation() {
+    animationTimers.forEach(timer => clearTimeout(timer));
+    animationTimers = [];
 }
 
 elements.jsonInput.addEventListener('input', () => {
@@ -335,8 +346,59 @@ function calculateAndVisualize(data) {
     // 4. Animate the Path if reached
     if (result.target_reached && result.path.length > 0) {
         animatePath(result.path, data.start, data.target);
+        if (result.path.length > 2) {
+            baseline = { data, result };
+            const options = [document.createElement('option')];
+            options[0].value = '';
+            options[0].textContent = 'No closure';
+            result.path.slice(1, -1).forEach(([row, column], index) => {
+                const option = document.createElement('option');
+                option.value = String(index + 1);
+                option.textContent = `Row ${row + 1}, column ${column + 1}`;
+                options.push(option);
+            });
+            elements.blockedCell.innerHTML = '';
+            options.forEach(option => elements.blockedCell.appendChild(option));
+            elements.blockedCell.value = '';
+            elements.disruptionPanel.classList.remove('hidden');
+        }
     }
 }
+
+function simulateClosure(scenario, cell) {
+    const [row, column] = cell;
+    const grid = scenario.grid.map((line, index) => index === row ? [...line] : line);
+    grid[row][column] = 1;
+    return findOptimalRoute(grid, scenario.start, scenario.target);
+}
+
+elements.blockedCell.addEventListener('change', () => {
+    if (!baseline) return;
+    const { data, result } = baseline;
+    cancelAnimation();
+    renderGrid(data);
+    const blocked = result.path[Number(elements.blockedCell.value)];
+    if (!elements.blockedCell.value || !blocked) {
+        elements.disruptionResult.textContent = 'Showing the original route.';
+        animatePath(result.path, data.start, data.target);
+        return;
+    }
+
+    const alternate = simulateClosure(data, blocked);
+    const [row, column] = blocked;
+    result.path.slice(1, -1).forEach(([r, c]) => {
+        document.getElementById(`cell-${r}-${c}`).classList.add('baseline-path');
+    });
+    document.getElementById(`cell-${row}-${column}`).classList.add('closed-cell');
+    if (!alternate.target_reached) {
+        elements.disruptionResult.textContent = `Target unreachable after this closure. Original route: ${result.total_steps} steps.`;
+        return;
+    }
+
+    const extra = alternate.total_steps - result.total_steps;
+    elements.disruptionResult.textContent = `Detour: ${alternate.total_steps} steps · ${extra} extra compared with the original. Dashed cells mark the original route.`;
+    animatePath(alternate.path, data.start, data.target);
+});
 
 function renderGrid(data) {
     try {
@@ -413,7 +475,7 @@ function animatePath(path, start, target) {
             const cell = document.getElementById(`cell-${r}-${c}`);
             if (cell) {
                 // To guarantee animation runs and overtakes base rules
-                cell.className = 'grid-cell path';
+                cell.classList.add('path');
             }
         }, delay);
         animationTimers.push(timer);
