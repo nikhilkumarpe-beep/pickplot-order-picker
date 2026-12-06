@@ -17,4 +17,4 @@ CMD ["pytest", "-q", "-p", "no:cacheprovider"]
 
 FROM base AS runtime
 USER picker
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

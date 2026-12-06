@@ -14,3 +14,5 @@ ortools>=9.12,<10
 websockets>=14,<17
 arq>=0.28,<0.29
 simpy>=4.1,<5
+structlog>=25,<27
+prometheus-client>=0.22,<1

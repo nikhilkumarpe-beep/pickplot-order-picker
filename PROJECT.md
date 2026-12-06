@@ -1,6 +1,6 @@
 # PickPlot WMS
 
-## Levels 8–10 — Picking rules, inventory control, and simulation
+## Level 11 — Security, verification, and delivery
 
 Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. The supervisor console brings warehouse status, pick activity, exception review, and release controls together.
 
@@ -36,8 +36,11 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Th
 - The SimPy simulator freezes the published layout and allocated orders for a selected UTC date, then compares strategies and picker counts over 24 hours. It measures completed orders per hour, traveled meters including return legs, and misses among orders with due times within the replay day.
 - Simulation runs are tenant-scoped and persisted before arq dispatch. A periodic dispatcher retries queued runs after Redis outages and reclaims expired worker leases. Simulations read snapshots and never change live stock.
 
+- Redis enforces per-peer request and authentication budgets. The ASGI middleware applies security headers, logs JSON request summaries, and records Prometheus counters and latency. Metrics require a scraper token or a loopback connection.
+
 ### File tree
 
+- `app/observability.py`, `tests/test_security.py`, `tests/test_browser_e2e.py`, `perf/`, `.github/workflows/wms.yml` — security, load and delivery checks
 - `app/api/`, `app/services/`, `app/repositories/` — endpoints, execution rules and scoped SQL
 - `app/models/`, `app/schemas/` — database models and request validation
 - `app/templates/picker/`, `app/static/picker*` — mobile screens, scanner, theme, offline shell and IndexedDB queue
@@ -94,10 +97,11 @@ ruff check .
 mypy
 ```
 
-For tests without Docker, set `DATABASE_URL` to a disposable PostgreSQL server with a role that can create databases, set `PICKPLOT_RUN_DB_TESTS=1`, and run `pytest -q`. Add `PICKPLOT_RUN_REDIS_TESTS=1` and `REDIS_URL` for real cache assertions.
+For integration tests without Docker, start disposable PostgreSQL and Redis. Set `DATABASE_URL` to a role that can create databases, set `REDIS_URL`, `PICKPLOT_RUN_DB_TESTS=1` and `PICKPLOT_RUN_REDIS_TESTS=1`, then run `pytest -q`.
 
 ### Status and known issues
 
+- Level 11 verified 36 PostgreSQL/Redis tests, Python Playwright picker-to-dashboard E2E, Ruff, strict mypy, and the runtime dependency audit. The read-only Locust smoke run had 47 requests and zero failures. Local Docker builds remain unverified.
 - Verified the Level 9 to 10 migration with seeded data, all 33 PostgreSQL and Redis tests, Ruff and strict mypy. Chromium verified rule preview and three charts from a replay processed by a separate arq worker.
 - Level 9 was verified with 31 PostgreSQL and Redis tests, including lot selection, cycle counts, replenishment, and inventory audit.
 - Simulations compare allocated demand and assume uniform walking and pick speeds. They do not model stock contention, shift breaks, equipment failures, or labor sharing across warehouses. Old order timestamps are backfilled from the earliest linked pick group when available.

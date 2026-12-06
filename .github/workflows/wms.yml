@@ -1,0 +1,79 @@
+name: WMS CI and image release
+
+on:
+  push:
+    branches: ['main', 'wms-level-*']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    env:
+      DATABASE_URL: postgresql://pickplot:ci-test-only@127.0.0.1:5432/pickplot
+      REDIS_URL: redis://127.0.0.1:6379/0
+      JWT_SECRET: ci-test-only-signing-key-not-for-production
+      PICKPLOT_RUN_DB_TESTS: '1'
+      PICKPLOT_RUN_REDIS_TESTS: '1'
+      PICKPLOT_SEED_PASSWORD: disposable-ci-picker-password
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pickplot
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: pickplot
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U pickplot" --health-interval 5s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check app tests migrations
+      - run: mypy
+      - run: pip-audit -r requirements.txt --progress-spinner off
+      - run: pytest -q
+      - name: Browser and release build
+        run: |
+          python -m playwright install --with-deps chromium
+          alembic upgrade head
+          alembic check
+          python -m app.seed
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log > /tmp/pickplot.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl --fail --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/health/ready
+          PICKPLOT_E2E_URL=http://127.0.0.1:8000 pytest -q tests/test_browser_e2e.py
+          docker build --tag pickplot:ci .
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the verified release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --tag "$image" .
+          docker push "$image"

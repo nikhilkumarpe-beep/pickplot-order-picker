@@ -28,6 +28,8 @@ from app.api.simulation import web as simulation_web
 from app.api.supervisor import router as supervisor_router
 from app.db import database_url
 from app.models import Tenant
+from app.observability import OperationsMiddleware, configure_logging
+from app.observability import router as metrics_router
 from app.services.errors import (
     Conflict,
     InvalidConfiguration,
@@ -43,8 +45,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     secret = os.getenv("JWT_SECRET", "")
     if len(secret.encode()) < 32:
         raise RuntimeError("JWT_SECRET must be at least 32 bytes.")
+    configure_logging()
+    database = database_url()
+    app.state.rate_namespace = (
+        os.getenv("PICKPLOT_RATE_NAMESPACE") or database.database or "default"
+    )
     engine = create_async_engine(
-        database_url(), pool_pre_ping=True, connect_args={"timeout": 4}
+        database, pool_pre_ping=True, connect_args={"timeout": 4}
     )
     app.state.engine = engine
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
@@ -74,6 +81,8 @@ def error_response(
 
 
 app = FastAPI(title="PickPlot WMS", lifespan=lifespan)
+app.add_middleware(OperationsMiddleware)
+app.include_router(metrics_router)
 app.include_router(router)
 app.include_router(picking_router)
 app.include_router(picker_web_router)
