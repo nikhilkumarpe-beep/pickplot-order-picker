@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.demo.parcel_cage import parcel_cage_v1
 from app.models import (
     SKU,
     AuditLog,
@@ -125,12 +126,15 @@ async def add_site(session: AsyncSession, site: Site, password_hash: str) -> Non
     session.add(tenant)
     await session.flush()
     tenant_id: UUID = tenant.id
+    demo_layout = parcel_cage_v1() if site.slug == "ecom" else None
     warehouse = Warehouse(
         tenant_id=tenant_id,
         code=site.code,
         name=site.name,
         location_pattern=site.pattern,
         layout=site.layout,
+        layout_graph=demo_layout.model_dump(mode="json") if demo_layout else None,
+        layout_revision=1 if demo_layout else 0,
         picking_strategy=site.strategy,
         rules=site.rules,
     )
@@ -154,7 +158,9 @@ async def add_site(session: AsyncSession, site: Site, password_hash: str) -> Non
             tenant_id=tenant_id,
             warehouse_id=warehouse.id,
             code=zone_code,
-            name=zone_code.title(),
+            name="Packing area"
+            if site.slug == "ecom" and zone_code == "PACK"
+            else zone_code.title(),
         )
         session.add(zone)
         await session.flush()

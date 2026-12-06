@@ -98,3 +98,15 @@ form h2 { margin:.05rem 0 .35rem; }
 .scan-input { flex:1;min-width:0; }
 .scan-field small { display:block;margin-top:.15rem;color:var(--muted);font-weight:500; }
 .scan-field button { margin-bottom:1.35rem; }
+.map h2 { margin:0 0 .25rem; }
+.map-legend { display:flex;flex-wrap:wrap;gap:.8rem;color:var(--muted);font-size:.875rem; }
+.map-legend span { display:flex;align-items:center;gap:.35rem; }
+.map-legend i { display:inline-block;width:.8rem;height:.8rem;border-radius:100%; }
+.start-dot,.map-start { background:#078267;fill:#078267; }
+.pick-dot { background:var(--point); }
+.map-floor { margin:.65rem 0 .25rem;font-size:.875rem;font-weight:700; }
+.map-start { stroke:var(--surface);stroke-width:2; }
+.map-area { fill:light-dark(#dfd9f1,#3b3557); }
+.map-area[data-kind="blocked"] { fill:light-dark(#f8d9d9,#5d3035); }
+.map-aisle { stroke:light-dark(#b9aed9,#645882);stroke-width:4;stroke-linecap:round; }
+.map .route-line { stroke-width:4; }

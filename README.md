@@ -27,7 +27,7 @@ PostgreSQL holds tenant-scoped stock, reservations, orders, audit history and si
 
 ## Try a pick
 
-Open `app/static/practice.html` from the extracted project and follow the three steps in your browser. It uses sample data and works without Docker or a login.
+Open `app/static/practice.html` from the extracted project and follow the three steps in your browser. It uses sample data and works without Docker or a login. The map shows the walk from the entrance to the packing area. `C-A-01` is the label on the sample shelf. The same route appears on the first assigned pick in the full Parcel cage demo.
 
 ## Run locally
 

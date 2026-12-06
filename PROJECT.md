@@ -84,7 +84,7 @@ For a simulation, publish the layout first. The Parcel cage demo can use the inc
 
 ### Practice pick
 
-The home and picker sign-in pages link to `app/static/practice.html`. It also opens directly from the extracted project, uses no account or server, and leaves real orders unchanged. Windows users can double-click `Open-PickPlot.cmd` to start the full app and opt in to sample account setup.
+The home and picker sign-in pages link to `app/static/practice.html`. It shows the walk from the entrance to the packing area. The Parcel cage demo also has a live map, including for existing untouched demo warehouses after migration 0010. It also opens directly from the extracted project, uses no account or server, and leaves real orders unchanged. Windows users can double-click `Open-PickPlot.cmd` to start the full app and opt in to sample account setup.
 
 ### Offline workflow
 

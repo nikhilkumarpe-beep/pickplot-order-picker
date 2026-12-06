@@ -99,7 +99,7 @@ async def test_arq_runs_layout_snapshot_and_preserves_tenant_scope(
         base + "/layout",
         headers=admin,
         json={
-            "revision": 0,
+            "revision": 1,
             "pattern": layout.json()["pattern"],
             "graph": graph,
         },
@@ -136,7 +136,7 @@ async def test_arq_runs_layout_snapshot_and_preserves_tenant_scope(
         await worker.close()
     result = (await client.get(url, headers=admin)).json()
     assert result["status"] == "completed", result
-    assert result["layout_revision"] == 1 and len(result["results"]) == 2
+    assert result["layout_revision"] == 2 and len(result["results"]) == 2
     assert all(
         row["orders_completed"] == 1 and row["distance_m"] == 320
         for row in result["results"]

@@ -157,14 +157,14 @@ async def test_group_route_roles_revision_and_cached_matrix(
     layout = cross_floor()
     data = {
         "pattern": warehouse["location_pattern"],
-        "revision": 0,
+        "revision": 1,
         "graph": layout.model_dump(),
     }
     assert (
         await client.put(base + "/layout", json=data, headers=admin)
     ).status_code == 200
     assert (await client.post(base + "/routing/matrix", headers=admin)).json() == {
-        "layout_revision": 1,
+        "layout_revision": 2,
         "terminals": 3,
     }
     ingestion = await client.post(
@@ -185,19 +185,19 @@ async def test_group_route_roles_revision_and_cached_matrix(
     ).status_code == 404
     assert (await client.post(base + "/tasks/claim", headers=picker)).status_code == 200
     solved = (await client.post(group_route, json={}, headers=picker)).json()
-    assert solved["layout_revision"] == 1 and solved["cost"] == 32
+    assert solved["layout_revision"] == 2 and solved["cost"] == 32
     layout.edges[0].cost = 22
-    data = data | {"revision": 1, "graph": layout.model_dump()}
+    data = data | {"revision": 2, "graph": layout.model_dump()}
     assert (
         await client.put(base + "/layout", json=data, headers=admin)
     ).status_code == 200
     new = (await client.post(group_route, json={}, headers=picker)).json()
-    assert new["layout_revision"] == 2 and new["cost"] == 44
+    assert new["layout_revision"] == 3 and new["cost"] == 44
     if os.getenv("PICKPLOT_RUN_REDIS_TESTS") == "1":
         async with Redis.from_url(os.environ["REDIS_URL"]) as redis:
             cache = DistanceCache(redis)
-            former = await cache.get(cache_key(tenant_id, UUID(warehouse["id"]), 1))
-            latest = await cache.get(cache_key(tenant_id, UUID(warehouse["id"]), 2))
+            former = await cache.get(cache_key(tenant_id, UUID(warehouse["id"]), 2))
+            latest = await cache.get(cache_key(tenant_id, UUID(warehouse["id"]), 3))
             assert former and latest
             assert former.distance("entry", "lower") == 16
             assert latest.distance("entry", "lower") == 22

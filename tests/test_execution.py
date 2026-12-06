@@ -71,20 +71,22 @@ async def test_picker_map_wrong_scans_and_concurrent_confirmation(
 ) -> None:
     admin = await login(client, "ecom", "admin")
     warehouse = (await client.get("/api/v1/warehouses", headers=admin)).json()[0]
+    seeded_page = await picker_session(client)
+    assert "Packing area" in seeded_page and 'class="route-line"' in seeded_page
     source = Path("app/static/layout-example.json").read_text()
     graph = GraphLayout.model_validate_json(source)
     put = await client.put(
         f"/api/v1/warehouses/{warehouse['id']}/layout",
         headers=admin,
         json={
-            "revision": 0,
+            "revision": 1,
             "pattern": warehouse["location_pattern"],
             "graph": graph.model_dump(),
         },
     )
     assert put.status_code == 200, put.text
     html = await picker_session(client)
-    assert "Floor 0 · Next pick" in html and 'class="map-pick"' in html
+    assert "Ground floor · Packing area" in html and 'class="map-pick"' in html
     assert 'class="route-line"' in html
     action, csrf = current_form(html)
     good = {

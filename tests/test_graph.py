@@ -136,7 +136,7 @@ async def test_layout_api_import_revision_and_permissions(client: AsyncClient) -
     home = (await client.get("/api/v1/warehouses", headers=admin)).json()[0]
     endpoint = f"/api/v1/warehouses/{home['id']}/layout"
     initial = (await client.get(endpoint, headers=admin)).json()
-    assert initial["graph"] is None and initial["revision"] == 0
+    assert initial["graph"]["entry"] == "entrance" and initial["revision"] == 1
     assert (await client.get(endpoint, headers=other)).status_code == 404
     document = (STATIC / "layout-example.csv").read_text()
     imported = await client.post(
@@ -145,7 +145,7 @@ async def test_layout_api_import_revision_and_permissions(client: AsyncClient) -
     assert imported.status_code == 200 and imported.json()["report"]["errors"] == []
     data = {
         "pattern": initial["pattern"],
-        "revision": 0,
+        "revision": 1,
         "graph": imported.json()["graph"],
     }
     assert (await client.put(endpoint, headers=picker, json=data)).status_code == 403
@@ -153,6 +153,6 @@ async def test_layout_api_import_revision_and_permissions(client: AsyncClient) -
     assert (await client.put(endpoint, headers=admin, json=bad)).status_code == 422
     saved = await client.put(endpoint, headers=admin, json=data)
     assert saved.status_code == 200, saved.text
-    assert saved.json()["revision"] == 1
+    assert saved.json()["revision"] == 2
     assert (await client.get(endpoint, headers=picker)).json()["graph"] == data["graph"]
     assert (await client.put(endpoint, headers=admin, json=data)).status_code == 409
