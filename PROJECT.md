@@ -55,7 +55,7 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Th
 
 ### Run
 
-From the repository root, create `.env` once, then start Compose.
+On Windows, see the README quick start. `Start-PickPlot.ps1` creates local settings and waits for the app to respond. The optional `-Port` argument changes the local browser address. For manual setup, create `.env` once in the repository root, then start Compose.
 
 ```sh
 python -c "import secrets; from pathlib import Path; Path('.env').open('x').write('POSTGRES_PASSWORD='+secrets.token_hex(24)+'\nJWT_SECRET='+secrets.token_hex(32)+'\n')"

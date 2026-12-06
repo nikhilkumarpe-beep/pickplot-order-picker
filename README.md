@@ -27,6 +27,21 @@ PostgreSQL holds tenant-scoped stock, reservations, orders, audit history and si
 
 ## Run locally
 
+### Windows quick start
+
+1. Open Docker Desktop and wait for it to finish starting.
+2. In the extracted or cloned PickPlot folder, open PowerShell and run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Start-PickPlot.ps1
+```
+
+The script creates the local settings on first use, starts the app, and opens the browser after the app is ready. If another app uses port 8000, add `-Port 8010` to the command.
+
+If the app still does not open, run `docker compose ps -a` and `docker compose logs --tail 60 app migrate` in the same project folder. The `migrate` service normally exits after setting up the database. The `app` service should keep running.
+
+### Manual setup
+
 Requires Python 3.12 and Docker Compose.
 
 ```sh
