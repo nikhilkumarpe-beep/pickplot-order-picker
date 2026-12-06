@@ -17,6 +17,7 @@ from app.models import (
     PickGroup,
     Task,
     Warehouse,
+    Zone,
 )
 from app.schemas.picking import IncomingOrder, PickingConfiguration
 
@@ -81,9 +82,17 @@ class PickingRepository:
         )
         return {sku.code: sku.id for sku in records}
 
-    async def lock_stock(self, sku_ids: set[UUID]) -> list[Inventory]:
+    async def zones(self) -> dict[str, UUID]:
+        rows = await self.session.execute(
+            select(Zone.code, Zone.id).where(
+                Zone.tenant_id == self.tenant_id, Zone.warehouse_id == self.warehouse_id
+            )
+        )
+        return {code: identifier for code, identifier in rows.tuples()}
+
+    async def lock_stock(self, sku_ids: set[UUID]) -> list[tuple[Inventory, UUID]]:
         query = (
-            select(Inventory)
+            select(Inventory, Location.zone_id)
             .join(
                 Location,
                 (Location.tenant_id == Inventory.tenant_id)
@@ -97,7 +106,9 @@ class PickingRepository:
             .order_by(Inventory.sku_id, Inventory.id)
             .with_for_update(of=Inventory)
         )
-        return list(await self.session.scalars(query))
+        return [
+            (row, zone) for row, zone in (await self.session.execute(query)).tuples()
+        ]
 
     async def create_order(self, incoming: IncomingOrder) -> Order | None:
         statement = (
@@ -143,7 +154,13 @@ class PickingRepository:
         )
 
     def add_task(
-        self, group_id: UUID, line_id: UUID, location_id: UUID, quantity: int
+        self,
+        group_id: UUID,
+        line_id: UUID,
+        location_id: UUID,
+        quantity: int,
+        sequence: int | None = None,
+        tote: str | None = None,
     ) -> None:
         self.session.add(
             Task(
@@ -153,6 +170,8 @@ class PickingRepository:
                 order_line_id=line_id,
                 location_id=location_id,
                 quantity=quantity,
+                sequence=sequence,
+                tote=tote,
             )
         )
 
@@ -228,7 +247,7 @@ class PickingRepository:
                 Task.status == "queued",
                 Task.worker_id.is_(None),
             )
-            .order_by(Task.id)
+            .order_by(Task.sequence.asc().nulls_last(), Task.id)
             .with_for_update(of=Task, skip_locked=True)
         )
         rows = await self.session.execute(query)
@@ -253,7 +272,7 @@ class PickingRepository:
         rules = {
             k: v
             for k, v in warehouse.rules.items()
-            if k not in ("max_orders_per_batch", "cart_capacity_units")
+            if k not in PickingConfiguration.model_fields
         }
         rules.update(configuration.model_dump(exclude_none=True, exclude={"strategy"}))
         warehouse.rules = rules

@@ -17,7 +17,7 @@ from app.schemas.routing import (
     RoutingOptions,
 )
 from app.services.errors import InvalidConfiguration, MissingResource
-from app.services.route_solver import route
+from app.services.route_solver import ordered_route, route
 from app.services.routing_graph import RoutingGraph, compile_layout, precompute
 
 
@@ -66,6 +66,16 @@ class RoutingService:
         prepared = await self._prepare(warehouse_id)
         return await run_in_threadpool(
             route, prepared.layout, prepared.matrix, prepared.revision, request
+        )
+
+    async def ordered(self, warehouse_id: UUID, locations: list[str]) -> RouteResult:
+        prepared = await self._prepare(warehouse_id)
+        return await run_in_threadpool(
+            ordered_route,
+            prepared.layout,
+            prepared.matrix,
+            prepared.revision,
+            locations,
         )
 
     async def for_group(

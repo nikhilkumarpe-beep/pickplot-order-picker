@@ -13,7 +13,7 @@ from pydantic import (
 Token = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._:/-]{1,64}$")
 ]
-StrategyName = Literal["discrete", "batch"]
+StrategyName = Literal["discrete", "batch", "zone", "wave", "cluster"]
 
 
 class PickingModel(BaseModel):
@@ -46,6 +46,9 @@ class IncomingOrders(PickingModel):
 
 class PickingConfiguration(PickingModel):
     strategy: StrategyName
+    sequence_weight_fragile: bool = False
+    tote_weight_g: int | None = Field(default=None, strict=True, ge=1, le=100_000_000)
+    tote_cube_cm3: int | None = Field(default=None, strict=True, ge=1, le=1_000_000_000)
     manual_release: bool = False
     sla_risk_minutes: int = Field(default=60, strict=True, ge=1, le=1440)
     max_orders_per_batch: int | None = Field(default=None, strict=True, ge=1, le=200)
@@ -53,13 +56,13 @@ class PickingConfiguration(PickingModel):
 
     @model_validator(mode="after")
     def validate_strategy(self) -> Self:
-        if self.strategy == "batch" and self.max_orders_per_batch is None:
-            raise ValueError("Batch picking requires max_orders_per_batch.")
-        if self.strategy == "discrete" and (
+        if self.strategy in ("batch", "cluster") and self.max_orders_per_batch is None:
+            raise ValueError("Batch and cluster picking require max_orders_per_batch.")
+        if self.strategy in ("discrete", "zone") and (
             self.max_orders_per_batch is not None
             or self.cart_capacity_units is not None
         ):
-            raise ValueError("Batch limits apply only to batch picking.")
+            raise ValueError("Group limits apply to batch, wave, and cluster picking.")
         return self
 
 
@@ -77,6 +80,8 @@ class ClaimedTask(PickingModel):
     sku: str
     location_code: str
     order_ref: str
+    sequence: int | None = None
+    tote: str | None = None
     quantity: int
 
 

@@ -97,7 +97,9 @@ class PickGroup(TenantOwned, Base):
             ["tenant_id", "warehouse_id", "wave_id"],
             ["pick_waves.tenant_id", "pick_waves.warehouse_id", "pick_waves.id"],
         ),
-        CheckConstraint("strategy IN ('discrete','batch')", name="strategy"),
+        CheckConstraint(
+            "strategy IN ('discrete','batch','zone','wave','cluster')", name="strategy"
+        ),
         CheckConstraint("task_count > 0", name="positive_task_count"),
         Index(
             "ix_pick_groups_unclaimed",
@@ -167,6 +169,8 @@ class Task(TenantOwned, Base):
     location_id: Mapped[UUID]
     worker_id: Mapped[UUID | None]
     quantity: Mapped[int]
+    sequence: Mapped[int | None]
+    tote: Mapped[str | None] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), server_default="queued")
 
 

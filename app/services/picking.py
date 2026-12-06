@@ -1,7 +1,9 @@
 import json
-from collections import defaultdict, deque
+from collections import defaultdict
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hashlib import sha256
+from typing import cast
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
@@ -16,7 +18,9 @@ from app.schemas.picking import (
     PickingConfiguration,
     StrategyName,
 )
+from app.schemas.rules import ItemProfile
 from app.services.errors import Conflict, InvalidConfiguration, MissingResource
+from app.services.rules import check_tote, order_policy, read_book, resolve
 from app.services.strategies import BatchPicking, DiscretePicking, PickingStrategy
 
 
@@ -25,50 +29,60 @@ class Allocation:
     line_id: UUID
     location_id: UUID
     quantity: int
+    zone: UUID
+    order_ref: str
+    item: ItemProfile
 
 
 def warehouse_configuration(warehouse: Warehouse) -> PickingConfiguration:
     try:
-        config: dict[str, object] = {
-            "strategy": warehouse.picking_strategy,
-            "manual_release": warehouse.rules.get("manual_release", False),
-            "sla_risk_minutes": warehouse.rules.get("sla_risk_minutes", 60),
+        config = {
+            key: value
+            for key, value in warehouse.rules.items()
+            if key in PickingConfiguration.model_fields and key != "strategy"
         }
-        if warehouse.picking_strategy == "batch":
-            config["max_orders_per_batch"] = warehouse.rules.get("max_orders_per_batch")
-            config["cart_capacity_units"] = warehouse.rules.get("cart_capacity_units")
-        return PickingConfiguration.model_validate(config)
+        return PickingConfiguration.model_validate(
+            config | {"strategy": warehouse.picking_strategy}
+        )
     except ValidationError:
         raise InvalidConfiguration(
-            "Configure this warehouse for discrete or batch picking before ingesting orders."
+            "Warehouse picking configuration is invalid."
         ) from None
 
 
 def strategy_for(config: PickingConfiguration) -> PickingStrategy:
-    if config.strategy == "discrete":
+    if config.strategy in ("discrete", "zone"):
         return DiscretePicking()
-    if config.max_orders_per_batch is None:
-        raise InvalidConfiguration("Batch picking requires max_orders_per_batch.")
-    return BatchPicking(config.max_orders_per_batch, config.cart_capacity_units)
+    return BatchPicking(config.max_orders_per_batch or 200, config.cart_capacity_units)
 
 
 def reserve(
-    stock: deque[Inventory], line_id: UUID, quantity: int, code: str
+    stock: list[tuple[Inventory, UUID]],
+    line_id: UUID,
+    quantity: int,
+    code: str,
+    required_zone: UUID | None,
+    order_ref: str,
+    item: ItemProfile,
 ) -> list[Allocation]:
     allocations = []
     missing = quantity
-    while missing and stock:
-        row = stock[0]
+    for row, zone in stock:
+        if required_zone is not None and zone != required_zone:
+            continue
         take = min(missing, row.on_hand - row.reserved)
         if take:
             row.reserved += take
-            allocations.append(Allocation(line_id, row.location_id, take))
+            allocations.append(
+                Allocation(line_id, row.location_id, take, zone, order_ref, item)
+            )
             missing -= take
-        if row.reserved == row.on_hand:
-            stock.popleft()
+        if not missing:
+            break
     if missing:
+        where = " in the required zone" if required_zone is not None else ""
         raise Conflict(
-            f"Insufficient available stock for SKU {code}. Missing {missing} units."
+            f"Insufficient available stock for SKU {code}{where}. Missing {missing} units."
         )
     return allocations
 
@@ -135,23 +149,44 @@ class PickingService:
         unknown = sorted(codes - skus.keys())
         if unknown:
             raise InvalidConfiguration("Unknown SKU: " + unknown[0])
-        stock: defaultdict[UUID, deque[Inventory]] = defaultdict(deque)
-        for row in await self.repository.lock_stock(set(skus.values())):
-            stock[row.sku_id].append(row)
+        book = read_book(warehouse)
+        zones = await self.repository.zones()
+        stock: defaultdict[UUID, list[tuple[Inventory, UUID]]] = defaultdict(list)
+        for row, zone in await self.repository.lock_stock(set(skus.values())):
+            stock[row.sku_id].append((row, zone))
+        now = datetime.now(UTC)
 
         allocated: dict[str, list[Allocation]] = {}
         order_ids = []
         for incoming in sorted(payload.orders, key=lambda order: order.external_ref):
-            order = await self.repository.create_order(incoming)
+            check_tote(incoming, book, configuration)
+            actions = [resolve(book, line) for line in incoming.lines]
+            order = await self.repository.create_order(
+                order_policy(incoming, actions, now)
+            )
             if order is None:
                 raise Conflict(
                     f"Order reference {incoming.external_ref} already exists."
                 )
             order_ids.append(order.id)
             parts = []
-            for line in incoming.lines:
+            for line, action in zip(incoming.lines, actions, strict=True):
                 sku_id, line_id = skus[line.sku], uuid4()
-                parts.extend(reserve(stock[sku_id], line_id, line.quantity, line.sku))
+                if action.zone is not None and action.zone not in zones:
+                    raise InvalidConfiguration(
+                        f"Picking rule references an unknown zone {action.zone}."
+                    )
+                parts.extend(
+                    reserve(
+                        stock[sku_id],
+                        line_id,
+                        line.quantity,
+                        line.sku,
+                        zones[action.zone] if action.zone is not None else None,
+                        incoming.external_ref,
+                        book.items.get(line.sku, ItemProfile()),
+                    )
+                )
                 self.repository.add_line(order.id, sku_id, line.quantity, line_id)
             allocated[incoming.external_ref] = parts
         await self.repository.flush()
@@ -159,22 +194,37 @@ class PickingService:
         group_ids = []
         task_count = 0
         for orders in planned:
-            group_id = uuid4()
             allocations = [
                 part for order in orders for part in allocated[order.external_ref]
             ]
-            self.repository.add_group(
-                group_id,
-                configuration.strategy,
-                len(allocations),
-                configuration.manual_release,
-            )
+            partitions: defaultdict[UUID | None, list[Allocation]] = defaultdict(list)
             for part in allocations:
-                self.repository.add_task(
-                    group_id, part.line_id, part.location_id, part.quantity
+                partitions[
+                    part.zone if configuration.strategy == "zone" else None
+                ].append(part)
+            for picks in partitions.values():
+                group_id = uuid4()
+                self.repository.add_group(
+                    group_id,
+                    configuration.strategy,
+                    len(picks),
+                    configuration.manual_release or configuration.strategy == "wave",
                 )
-            group_ids.append(group_id)
-            task_count += len(allocations)
+                if configuration.sequence_weight_fragile:
+                    picks.sort(
+                        key=lambda part: (part.item.fragile, -(part.item.weight_g or 0))
+                    )
+                for index, part in enumerate(picks):
+                    self.repository.add_task(
+                        group_id,
+                        part.line_id,
+                        part.location_id,
+                        part.quantity,
+                        index if configuration.sequence_weight_fragile else None,
+                        part.order_ref if configuration.strategy == "cluster" else None,
+                    )
+                group_ids.append(group_id)
+                task_count += len(picks)
         result = IngestionResult(
             order_ids=order_ids, group_ids=group_ids, task_count=task_count
         )
@@ -202,7 +252,7 @@ class PickingService:
             raise Conflict(
                 "This pick group could not be claimed in full. Retry the request."
             )
-        strategy: StrategyName = "discrete" if group.strategy == "discrete" else "batch"
+        strategy = cast(StrategyName, group.strategy)
         self.repository.claim(group, [task.row for task in tasks], worker_id)
         return Claim(
             group_id=group.id,
@@ -216,6 +266,8 @@ class PickingService:
                     sku=task.sku,
                     location_code=task.location_code,
                     order_ref=task.order_ref,
+                    sequence=task.row.sequence,
+                    tote=task.row.tote,
                 )
                 for task in tasks
             ],

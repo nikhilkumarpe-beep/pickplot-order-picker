@@ -61,6 +61,7 @@ def offline_drafts(warehouse: Warehouse, items: list[WorkItem]) -> list[OfflineP
             item=item.sku,
             quantity=item.task.quantity,
             options=alternatives(warehouse, item.sku),
+            tote=item.task.tote,
         )
         for item in items[:200]
     ]
@@ -135,14 +136,19 @@ class ExecutionService:
                     "No published layout. Confirm using the location label."
                 )
             layout = GraphLayout.model_validate(warehouse.layout_graph)
-            request = RouteRequest(
-                locations=list(dict.fromkeys(item.code for item in work)),
-                algorithm="s_shape",
-                return_to_entry=False,
-            )
-            route = await self.routing.plan(warehouse.id, request)
-            rank = {code: index for index, code in enumerate(route.pick_order)}
-            work.sort(key=lambda item: rank[item.code])
+            if task.task.sequence is not None:
+                route = await self.routing.ordered(
+                    warehouse.id, [item.code for item in work]
+                )
+            else:
+                request = RouteRequest(
+                    locations=list(dict.fromkeys(item.code for item in work)),
+                    algorithm="s_shape",
+                    return_to_entry=False,
+                )
+                route = await self.routing.plan(warehouse.id, request)
+                rank = {code: index for index, code in enumerate(route.pick_order)}
+                work.sort(key=lambda item: rank[item.code])
             task = work[0]
             return PickerView(
                 warehouse,

@@ -1,6 +1,6 @@
 # PickPlot WMS
 
-## Level 7 — Supervisor operations
+## Level 8 — Configurable picking and rule builder
 
 Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. The supervisor console brings warehouse status, pick activity, exception review, and release controls together.
 
@@ -25,11 +25,16 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Th
 - Groups are immediately claimable by default. Set `manual_release: true` through picking configuration to hold newly generated groups. Supervisors release selected groups together under row locks as a named wave. Claims rank released groups by the highest current order priority.
 - Short and substitute outcomes enter the inbox. Acknowledgement and priority overrides are audited. Release and review operations preserve tenant and warehouse scope.
 
+- Admin rules are warehouse-scoped JSON with typed conditions and actions. The first matching action per field wins. Zone rules restrict stock selection. Priority and same-day UTC deadlines feed the supervisor dashboard.
+- Zone splits an order by its allocated locations' zones, Wave creates held groups, and Cluster gives each order a dedicated tote label within a group. Capacity checks use configured unit weight and cube. Optional sequencing puts heavy items first and fragile items last.
+- Open **Picking rules** from the Admin dashboard to set SKU profiles, create rules and preview a sample without writing any data.
+
 ### File tree
 
 - `app/api/`, `app/services/`, `app/repositories/` — endpoints, execution rules and scoped SQL
 - `app/models/`, `app/schemas/` — database models and request validation
 - `app/templates/picker/`, `app/static/picker*` — mobile screens, scanner, theme, offline shell and IndexedDB queue
+- `app/api/rules.py`, `app/schemas/rules.py`, `app/services/rules.py` — typed rule builder and evaluation
 - `app/api/supervisor.py`, `app/repositories/supervisor.py`, `app/services/supervisor.py` — dashboard queries, access and operator actions
 - `app/templates/supervisor/`, `app/static/supervisor.*` — Chart.js and live dashboard
 - `app/api/picker_realtime.py`, `app/services/picker_events.py` — authenticated worker updates

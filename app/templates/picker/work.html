@@ -4,6 +4,7 @@
     {% set work = workspace.task %}
     <p class="eyebrow">{{ workspace.warehouse.name }} · Order {{ work.order_ref }}</p>
     <h1 id="work-title">Pick {{ work.task.quantity }} × {{ work.sku }}</h1>
+    {% if work.task.tote %}<p>Put this pick in tote <strong>{{ work.task.tote }}</strong>.</p>{% endif %}
     <p class="location">Location <strong>{{ work.code }}</strong></p>
     {% if workspace.maps %}
     <details class="card map" open>

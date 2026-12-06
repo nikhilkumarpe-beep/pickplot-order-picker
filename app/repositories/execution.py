@@ -82,7 +82,13 @@ class ExecutionRepository:
 
     async def next_group(self) -> list[WorkItem]:
         first = (
-            (await self.session.execute(self._assigned().order_by(Task.id).limit(1)))
+            (
+                await self.session.execute(
+                    self._assigned()
+                    .order_by(Task.sequence.asc().nulls_last(), Task.id)
+                    .limit(1)
+                )
+            )
             .tuples()
             .one_or_none()
         )
@@ -94,7 +100,7 @@ class ExecutionRepository:
         rows = await self.session.execute(
             self._assigned()
             .where(Task.pick_group_id == task.pick_group_id)
-            .order_by(Task.id)
+            .order_by(Task.sequence.asc().nulls_last(), Task.id)
         )
         return [WorkItem(*row) for row in rows.tuples()]
 

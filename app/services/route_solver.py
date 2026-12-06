@@ -74,6 +74,36 @@ def route(
     itinerary = [layout.entry, *ordered]
     if ordered and request.return_to_entry:
         itinerary.append(layout.entry)
+    return assemble(
+        layout, matrix, revision, request.algorithm, actual, picks, itinerary
+    )
+
+
+def ordered_route(
+    layout: RoutingGraph, matrix: DistanceMatrix, revision: int, locations: list[str]
+) -> RouteResult:
+    if any(code not in layout.codes for code in locations):
+        raise InvalidConfiguration("A sequenced pick location is not mapped.")
+    points = [layout.entry, *(layout.codes[code] for code in locations)]
+    itinerary = [
+        node
+        for index, node in enumerate(points)
+        if index == 0 or node != points[index - 1]
+    ]
+    return assemble(
+        layout, matrix, revision, "s_shape", "s_shape", locations, itinerary
+    )
+
+
+def assemble(
+    layout: RoutingGraph,
+    matrix: DistanceMatrix,
+    revision: int,
+    algorithm: Algorithm,
+    actual: Algorithm,
+    picks: list[str],
+    itinerary: list[str],
+) -> RouteResult:
     path = [layout.entry]
     legs = []
     for start, end in pairwise(itinerary):
@@ -87,7 +117,7 @@ def route(
         path.extend(nodes[1:])
     return RouteResult(
         layout_revision=revision,
-        algorithm=request.algorithm,
+        algorithm=algorithm,
         solver_used=actual,
         pick_order=picks,
         path=path,

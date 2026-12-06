@@ -56,3 +56,4 @@ class OfflinePick(BaseModel):
     item: str
     quantity: int
     options: list[str]
+    tote: str | None = None

@@ -67,7 +67,7 @@
         const form = id("record-pick"), mode = id("offline-mode");
         form.hidden = !offlinePick;
         if (!offlinePick) return;
-        id("offline-pick").textContent = offlinePick.quantity + " × " + offlinePick.item + " at " + offlinePick.location;
+        id("offline-pick").textContent = offlinePick.quantity + " × " + offlinePick.item + " at " + offlinePick.location + (offlinePick.tote ? " · Tote " + offlinePick.tote : "");
         mode.querySelector('option[value="substitute"]')?.remove();
         if (offlinePick.options.length) mode.add(new Option("Substitute approved item", "substitute"));
     }
