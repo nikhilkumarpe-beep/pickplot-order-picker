@@ -1,0 +1,17 @@
+{
+  "grid": 20,
+  "entry": "entry",
+  "nodes": [
+    {"id":"entry","x":160,"y":120,"floor":0},
+    {"id":"lower","x":320,"y":120,"floor":0,"location_code":"C-A-01"},
+    {"id":"upper","x":320,"y":120,"floor":1,"location_code":"C-B-01"}
+  ],
+  "edges": [
+    {"source":"entry","target":"lower","kind":"aisle","cost":16,"bidirectional":true},
+    {"source":"lower","target":"upper","kind":"lift","cost":30,"bidirectional":true}
+  ],
+  "areas": [
+    {"id":"packing","label":"Packing","kind":"zone","floor":0,"x":80,"y":180,"width":200,"height":100},
+    {"id":"shelf","label":"Shelves","kind":"rack","floor":1,"x":120,"y":200,"width":140,"height":40}
+  ]
+}

@@ -1,131 +1,72 @@
-# PickPlot Order Picker
+# PickPlot WMS
 
-[![Quality checks](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/quality.yml/badge.svg)](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/quality.yml)
+[![WMS CI](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml/badge.svg?branch=main)](https://github.com/nikhilkumarpe-beep/pickplot-order-picker/actions/workflows/wms.yml)
 
-A browser-based warehouse route-planning visualizer that demonstrates **Breadth-First Search (BFS)** for shortest-path navigation through obstacle-based grids.
+PickPlot is a multi-tenant warehouse order-picking platform. Warehouse operators configure locations and routing, ingest orders, release work, and monitor picking. The installable mobile picker supports barcode scanning and stores scans locally during connectivity loss.
 
-**Stack:** HTML5 · CSS3 · JavaScript · BFS
-
-## Why this project
-
-PickPlot turns a core data-structures concept into an interactive application. A warehouse is represented as a grid, obstacles restrict movement, and BFS finds and animates the shortest available route from a start position to a target.
-
-## Features
-
-- Interactive warehouse-style grid visualization
-- JSON-based grid configuration
-- Random example scenarios
-- BFS shortest-path routing
-- Obstacle-aware navigation
-- Animated route reconstruction
-- Aisle closure simulator with shortest-detour comparison and unreachable-target feedback
-- Step-count and execution-time metrics
-- Input validation and error handling
-- Responsive browser interface
-- No backend or package installation required
-
-## How the algorithm works
-
-1. The grid is treated as an unweighted graph.
-2. Each walkable cell represents a node.
-3. Valid neighbouring cells represent edges.
-4. BFS explores the graph level by level.
-5. Parent references are stored during traversal.
-6. Once the target is reached, the path is reconstructed from the target back to the start.
-7. The reconstructed shortest path is animated in the interface.
-
-Because every movement has the same cost, BFS returns a shortest path when one exists.
-
-## Project structure
-
-```text
-pickplot-order-picker/
-├── index.html
-├── script.js
-├── style.css
-└── README.md
-```
-
-## Run locally
-
-```bash
-git clone https://github.com/nikhilkumarpe-beep/pickplot-order-picker.git
-cd pickplot-order-picker
-```
-
-Open `index.html` in a modern browser. No build step or dependency installation is required.
+| Mobile picker | Supervisor dashboard |
+| --- | --- |
+| ![Mobile picker showing a scan form for three USB-C cables](docs/screenshots/picker.webp) | ![Supervisor dashboard after a completed pick with order status, SLA risk, and picker location](docs/screenshots/supervisor.webp) |
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-    A[JSON scenario] --> B[Grid validation]
-    B --> C[Breadth-first search]
-    C --> D[Path and step count]
-    D --> E[Grid animation and JSON output]
+    Picker["Picker PWA and IndexedDB"] --> API["FastAPI and Jinja2"]
+    Supervisor["Supervisor and Admin console"] --> API
+    API --> DB["PostgreSQL"]
+    API --> Redis["Redis"]
+    Redis --> Worker["arq worker"]
+    Worker --> DB
+    API --> Metrics["Prometheus scrape endpoint"]
 ```
 
-## Tests
+PostgreSQL holds tenant-scoped stock, reservations, orders, audit history and simulation snapshots. Redis supports rate limiting, routing cache, WebSocket notifications and arq jobs. The worker runs replenishment planning, slotting recommendations and SimPy replays.
 
-With Node.js 20 or later, run `node --test tests/*.test.cjs`. The suite covers shortest paths, unreachable targets, validation, and the route and clear controls using a DOM stub. GitHub Actions also serves the application over HTTP and drives the route workflow in Chromium.
+## Run locally
 
-## Demo
+Requires Python 3.12 and Docker Compose.
 
-To capture a screenshot, load an example, select **Find Optimal Route**, and wait for the animation to finish. Capture the grid, highlighted route, step count, and JSON output in one frame. Save it as `docs/pickplot-route.png` and embed it here.
-
-For a GitHub Pages demo, open **Settings → Pages**, select **Deploy from a branch**, choose `main` and `/ (root)`, then save. After the Pages deployment succeeds, add the published URL to this section and the repository’s About panel.
-
-## Aisle closure simulator
-
-Find a route and select an interior cell under **Aisle closure simulator**. The closed cell is striped, the original route is dashed, and any alternate path animates in green. The panel compares step counts or reports that the target is unreachable. Select **No closure** to restore the baseline. The input and baseline JSON output remain available for comparison.
-
-See the [BFS reference](https://cp-algorithms.com/graph/breadth-first-search.html) for shortest paths in unweighted graphs. PickPlot models one temporary cell closure and assigns equal cost to every orthogonal move.
-
-## Example input
-
-```json
-{
-  "grid": [
-    [0, 0, 1, 0],
-    [0, 0, 1, 0],
-    [1, 0, 0, 0]
-  ],
-  "start": [0, 0],
-  "target": [2, 3]
-}
+```sh
+git clone https://github.com/nikhilkumarpe-beep/pickplot-order-picker.git
+cd pickplot-order-picker
+python -c "import secrets; from pathlib import Path; Path('.env').open('x').write('POSTGRES_PASSWORD='+secrets.token_hex(24)+'\nJWT_SECRET='+secrets.token_hex(32)+'\n')"
+docker compose up --build -d
 ```
 
-- `0` = walkable cell
-- `1` = obstacle
-- `2` = walkable cell shown as a target marker in the grid
-- `start` = starting coordinate
-- `target` = destination coordinate
+Set `PICKPLOT_SEED_PASSWORD` to a local demo password of at least 12 characters before seeding. Pass it into the container with `docker compose exec -e PICKPLOT_SEED_PASSWORD app python -m app.seed`.
 
-## Engineering concepts
+| Screen | Local URL | Demo account in tenant `ecom` |
+| --- | --- | --- |
+| Picker | [Open picker](http://127.0.0.1:8000/picker) | `picker@example.com` |
+| Supervisor | [Open dashboard](http://127.0.0.1:8000/supervisor) | `supervisor@example.com` |
+| Rules and simulation | Dashboard navigation | `admin@example.com` for rules |
+| API and inventory | [Open OpenAPI](http://127.0.0.1:8000/docs) | Bearer token from `POST /api/v1/auth/token` |
 
-- Breadth-First Search and graph traversal
-- Queue-based exploration
-- Visited-state tracking
-- Parent-based path reconstruction
-- JavaScript arrays, maps, and control flow
-- DOM manipulation
-- Event-driven browser interactions
-- JSON parsing and validation
-- Algorithm visualization
-- Separation of structure, styling, and behaviour
+[PROJECT.md](PROJECT.md) covers offline picking, warehouse layout, waves, stock controls and the simulator. The original BFS visualizer remains available by opening [index.html](index.html).
 
-## Possible extensions
+## Testing and releases
 
-- A* and Dijkstra comparison
-- Weighted warehouse paths
-- Multiple orders and destination sequences
-- Route optimization metrics
-- Accessibility and keyboard navigation
-- Performance benchmarking on larger grids
+```sh
+docker compose --profile test run --rm --build test
+python -m pip install -r requirements-dev.txt
+ruff check .
+mypy
+pip-audit -r requirements.txt
+```
 
-## Author
+On a freshly seeded disposable instance, install Chromium with `python -m playwright install chromium`. Set `PICKPLOT_E2E_URL` and `PICKPLOT_SEED_PASSWORD`, then run `pytest -q tests/test_browser_e2e.py`.
 
-**Nikhil Kumar PE**  
-Computer Science Engineering · Python · JavaScript · Data Structures & Algorithms
+For a read-only load smoke test, install `perf/requirements.txt`, set the seed password in the environment, then run:
 
-[GitHub](https://github.com/nikhilkumarpe-beep)
+```sh
+locust -f perf/locustfile.py --headless -u 4 -r 2 -t 30s --host http://127.0.0.1:8000
+```
+
+GitHub Actions runs linting, strict typing, dependency audit, PostgreSQL and Redis tests, browser E2E and an image build. A `v*` tag publishes an image to GHCR after verification.
+
+## Security and operations
+
+- Redis sets per-peer budgets of 15 sign-in attempts, 600 writes, 1,200 reads and 60 WebSocket handshakes per minute. The application uses the server-provided peer address. Configure the ASGI server to trust forwarded addresses only from your reverse proxy.
+- Structured JSON request logs include generated request IDs, route templates, status and latency. Prometheus metrics use bounded labels. `/metrics` is loopback-only by default. For a separate scraper, configure `PICKPLOT_METRICS_TOKEN` and use its bearer token.
+- Security coverage includes tenant isolation, role checks, cookie and origin checks, and OWASP-aligned response-header assertions. Use HTTPS and set `PICKPLOT_ORIGIN` for proxied TLS. See the [OWASP Secure Headers Project](https://owasp.org/projects/secure-headers-project).

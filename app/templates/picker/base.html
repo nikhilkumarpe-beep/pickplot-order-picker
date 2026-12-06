@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#134734">
+  <link rel="manifest" href="/static/picker.webmanifest">
+  <link rel="icon" href="/static/picker-icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/picker-icon-192.png">
+  <link rel="stylesheet" href="/static/picker.css">
+  <meta name="htmx-config" content='{"historyCacheSize":0,"allowEval":false,"allowScriptTags":false}'>
+  <title>PickPlot Picker</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js" integrity="sha384-/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js" integrity="sha384-ylLhng89kD62+PVK1cjm4rAYg69zDlGrbbSfAE2Eb8Xqf8RoAQCMcRoUXZh7pAPC" crossorigin="anonymous"></script>
+  <script defer src="/static/picker.js"></script>
+  <script defer src="/static/picker-sync.js"></script>
+</head>
+<body>
+  <main>
+    <header><a href="/picker" class="brand">PickPlot Picker</a><button type="button" id="theme">Theme: system</button></header>
+    <section id="camera-panel" class="card" hidden aria-label="Barcode camera">
+      <video id="scanner-video" playsinline muted></video>
+      <button type="button" id="stop-camera">Close camera</button>
+    </section>
+    <p id="scan-status" role="status"></p>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

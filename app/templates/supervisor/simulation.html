@@ -1,0 +1,36 @@
+{% extends "supervisor/base.html" %}
+{% block content %}
+<a href="/supervisor/{{ site.id }}">Back to dashboard</a>
+<h1>Warehouse simulator</h1>
+<p class="muted">{{ site.name }} · Current layout revision {{ site.layout_revision }}</p>
+<div class="grid">
+<section class="card">
+  <h2>Compare two configurations</h2>
+  <form class="action" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Replay date (UTC)<input type="date" name="day" value="{{ today }}" required></label>
+    <label>Meters per layout coordinate<input name="meters" type="number" min=".01" max="100" step="any" value="1" required></label>
+    {% for key, label, default, count in [('a','Baseline','discrete',2),('b','Comparison','batch',3)] %}
+    <fieldset><legend>{{ label }}</legend>
+      <label>Strategy<select name="strategy_{{ key }}">
+      {% for strategy in ('discrete','batch','zone','wave','cluster') %}
+        <option value="{{ strategy }}" {% if strategy == default %}selected{% endif %}>{{ strategy | capitalize }}</option>
+      {% endfor %}
+      </select></label>
+      <label>Pickers<input name="pickers_{{ key }}" min="1" max="100" type="number" value="{{ count }}" required></label>
+    </fieldset>
+    {% endfor %}
+    <button>Queue comparison</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Recent comparisons</h2>
+  {% for run in runs %}
+  <p><a href="?run={{ run.id }}">{{ run.request.day }} · {{ run.created_at.strftime('%H:%M UTC') }} · {{ run.status }}</a></p>
+  {% else %}<p>No comparisons yet.</p>{% endfor %}
+  <p class="muted">Runs use a saved copy of the layout and allocated orders. All metrics cover the selected 24-hour UTC replay.</p>
+</section>
+</div>
+{% if result %}{% include "supervisor/simulation_result.html" %}{% endif %}
+<script defer src="/static/simulation.js"></script>
+{% endblock %}

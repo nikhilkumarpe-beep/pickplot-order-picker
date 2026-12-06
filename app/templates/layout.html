@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Warehouse Layout Editor · PickPlot</title>
+<link rel="stylesheet" href="/static/layout.css">
+<script src="/static/layout.js" defer></script>
+</head>
+<body>
+<main>
+<header><a href="/">PickPlot WMS</a><h1>Warehouse layout editor</h1></header>
+<form id="login" class="panel fields">
+  <label>Tenant <input id="tenant" required autocomplete="organization"></label>
+  <label>Email <input id="email" type="email" required autocomplete="username"></label>
+  <label>Password <input id="password" type="password" required autocomplete="current-password"></label>
+  <button>Sign in</button>
+</form>
+<p id="status" role="status"></p>
+<div id="studio" hidden>
+  <section class="panel fields" aria-label="Warehouse and view">
+    <label>Warehouse <select id="warehouse"></select></label>
+    <label>Floor <input id="floor" type="number" min="-20" max="150" value="0"></label>
+    <label>Grid <input id="grid" type="number" min="1" max="1000" value="20"></label>
+    <label>Zoom <input id="zoom" type="range" min="0.05" max="2" step="0.05" value="1"></label>
+    <button id="reload">Reload saved layout</button><button id="validate">Validate</button><button id="save">Save layout</button>
+  </section>
+  <div class="workspace">
+    <section class="panel">
+      <h2>Floor plan</h2>
+      <div class="fields">
+        <label>Canvas tool <select id="tool"><option value="move">Move</option><option value="node">Add aisle point</option><option value="zone">Add zone</option><option value="rack">Add rack</option><option value="blocked">Add blocked area</option></select></label>
+        <label>Area label <input id="label" maxlength="80"></label>
+        <label>Pick location for new point <select id="location"></select></label>
+        <button id="remove" type="button">Remove selected</button>
+        <button id="entry" type="button">Set selected point as entry</button>
+      </div>
+      <p>Select an add tool and click the canvas. Use Move to drag areas and aisle points. Aisles follow their points.</p>
+      <canvas id="canvas" width="900" height="540" aria-label="Warehouse floor plan"></canvas>
+      <p id="selection" aria-live="polite">Nothing selected.</p>
+    </section>
+    <aside>
+      <section class="panel">
+        <h2>Connect points</h2>
+        <div class="fields">
+          <label>From <select id="source"></select></label>
+          <label>To <select id="target"></select></label>
+          <label>Connection <select id="kind"><option value="aisle">Aisle</option><option value="stairs">Stairs</option><option value="lift">Lift</option></select></label>
+          <label>Cost <input id="cost" type="number" min="0.01" max="100000" step="any" value="1"></label>
+          <label class="check"><input id="two-way" type="checkbox" checked> Two-way</label>
+        </div>
+        <button id="connect">Add connection</button>
+        <label>Existing connections <select id="connections"></select></label>
+        <button id="remove-edge">Remove connection</button>
+      </section>
+      <section class="panel">
+        <h2>Location naming</h2>
+        <label>Pattern <input id="pattern" maxlength="120"></label>
+        <div class="fields compact">
+          <button data-token="{zone}">Zone</button><button data-token="{aisle:02}">Aisle</button>
+          <button data-token="{bay:02}">Bay</button><button data-token="{level}">Level</button><button data-token="-">Hyphen</button>
+        </div>
+        <div class="fields">
+          <label>Zone <input id="example-zone" value="A" maxlength="12"></label>
+          <label>Aisle <input id="example-aisle" value="1" maxlength="12"></label>
+          <label>Bay <input id="example-bay" value="2" maxlength="12"></label>
+          <label>Level <input id="example-level" value="0" maxlength="12"></label>
+        </div>
+        <button id="preview">Preview code</button><output id="code"></output>
+      </section>
+      <section class="panel">
+        <h2>Import graph</h2>
+        <label>CSV or JSON file <input id="file" type="file" accept=".csv,.json"></label>
+        <button id="import">Import draft</button>
+        <a href="/static/layout-example.json" download>Example JSON</a>
+        <a href="/static/layout-example.csv" download>Example CSV</a>
+      </section>
+    </aside>
+  </div>
+  <section class="panel"><h2>Validation</h2><ul id="report" aria-live="polite"></ul></section>
+</div>
+</main>
+</body>
+</html>

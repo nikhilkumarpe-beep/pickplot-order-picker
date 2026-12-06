@@ -1,0 +1,28 @@
+{% extends "supervisor/base.html" %}
+{% block controls %}
+  {% if data %}
+  <nav aria-label="Warehouse">
+    <a href="/supervisor/{{ data.warehouse.id }}/simulations">Simulator</a>
+    {% if user.role.value == "admin" %}<a href="/supervisor/{{ data.warehouse.id }}/rules">Picking rules</a>{% endif %}
+    {% for warehouse in warehouses %}
+    <a href="/supervisor/{{ warehouse.id }}" {% if warehouse.id == data.warehouse.id %}aria-current="page"{% endif %}>{{ warehouse.name }}</a>
+    {% endfor %}
+  </nav>
+  <form action="/supervisor/logout" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Sign out</button>
+  </form>
+  {% endif %}
+{% endblock %}
+{% block content %}
+  {% if data %}
+  <div class="heading">
+    <div><p class="eyebrow">Warehouse operations</p><h1>{{ data.warehouse.name }}</h1></div>
+    <div class="connection"><span id="live-state">Connecting</span>
+      <button type="button" id="refresh">Refresh</button></div>
+  </div>
+  <p class="feedback" id="feedback" role="status"></p>
+  <div id="updates" data-live="/supervisor/{{ data.warehouse.id }}/events">
+    {% include "supervisor/panel.html" %}
+  </div>
+  {% else %}<h1>No warehouses available</h1>{% endif %}
+{% endblock %}
