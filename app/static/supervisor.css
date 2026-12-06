@@ -53,3 +53,6 @@ select { color:inherit;background:#fff;border:1px solid var(--line);border-radiu
 .start-options a:hover { background:#f1edff; }
 .entry-mark { display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:.5rem;background:#ede7ff;color:#48329c;margin-bottom:.65rem;font-weight:750; }
 .start-options + p { margin-top:1.2rem; }
+
+.start-practice { display:inline-flex;align-items:center;min-height:44px;margin-top:1rem;padding:.55rem .85rem;border-radius:.55rem;background:#fff;color:#352375;text-decoration:none;font-weight:750; }
+.start-practice:hover { background:#efe9ff; }

@@ -82,6 +82,10 @@ Use the inventory endpoints under the selected warehouse in `/docs` for lot rece
 
 For a simulation, publish the layout first. The Parcel cage demo can use the included `app/static/layout-example.json`. Keep the Compose `worker` running, open **Simulator**, and choose the UTC date on which the warehouse received its allocated orders. Compare two scenarios in the browser or submit up to five through the API. Adjust meters per coordinate to the layout scale.
 
+### Practice pick
+
+The home and picker sign-in pages link to `app/static/practice.html`. It also opens directly from the extracted project, uses no account or server, and leaves real orders unchanged. Windows users can double-click `Open-PickPlot.cmd` to start the full app and opt in to sample account setup.
+
 ### Offline workflow
 
 Open the picker online first so the service worker can install and the device can save the assigned group. While offline, enter scans and quantities for those picks. A queued scan is pending until the server confirms it. On reconnect, the picker sends queued scans when the same worker is signed in. Conflicts remain visible for review.
