@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: pickplot
+      POSTGRES_USER: pickplot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pickplot", "-d", "pickplot"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    environment: &database
+      PGHOST: db
+      PGDATABASE: pickplot
+      PGUSER: pickplot
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    depends_on:
+      db: {condition: service_healthy}
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      <<: *database
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+  test:
+    profiles: [test]
+    build: {context: ., target: test}
+    environment:
+      <<: *database
+      PICKPLOT_RUN_DB_TESTS: "1"
+    depends_on:
+      db: {condition: service_healthy}
+volumes:
+  data:

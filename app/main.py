@@ -1,0 +1,88 @@
+import os
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from inspect import isawaitable
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.templating import Jinja2Templates
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+
+from app.api.routes import router
+from app.db import database_url
+from app.models import Tenant
+from app.services.errors import (
+    Conflict,
+    InvalidConfiguration,
+    MissingResource,
+    Unauthorized,
+)
+
+templates = Jinja2Templates(directory=Path(__file__).with_name("templates"))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    secret = os.getenv("JWT_SECRET", "")
+    if len(secret.encode()) < 32:
+        raise RuntimeError("JWT_SECRET must be at least 32 bytes.")
+    engine = create_async_engine(
+        database_url(), pool_pre_ping=True, connect_args={"timeout": 4}
+    )
+    app.state.engine = engine
+    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.jwt_secret = secret
+    try:
+        yield
+    finally:
+        await engine.dispose()
+
+
+def error_response(
+    status: int,
+) -> Callable[[Request, Exception], Awaitable[JSONResponse]]:
+    async def handle(request: Request, error: Exception) -> JSONResponse:
+        headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+        return JSONResponse({"detail": str(error)}, status_code=status, headers=headers)
+
+    return handle
+
+
+app = FastAPI(title="PickPlot WMS", lifespan=lifespan)
+app.include_router(router)
+for exception, status in [
+    (Unauthorized, 401),
+    (MissingResource, 404),
+    (InvalidConfiguration, 422),
+    (Conflict, 409),
+]:
+    app.add_exception_handler(exception, error_response(status))
+
+
+@app.get("/", include_in_schema=False)
+async def home(request: Request) -> Response:
+    return templates.TemplateResponse(request, "index.html")
+
+
+@app.get("/health/ready", include_in_schema=False)
+async def ready(request: Request) -> JSONResponse:
+    try:
+        engine: AsyncEngine = request.app.state.engine
+        async with engine.connect() as connection:
+            await connection.execute(select(Tenant.id).limit(1))
+        async with Redis.from_url(
+            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+            socket_timeout=3,
+            socket_connect_timeout=3,
+        ) as client:
+            ping = client.ping()
+            if not (await ping if isawaitable(ping) else ping):
+                raise RedisError("PING failed")
+    except (SQLAlchemyError, OSError, RedisError):
+        return JSONResponse({"status": "unavailable"}, 503)
+    return JSONResponse({"status": "ready"})
