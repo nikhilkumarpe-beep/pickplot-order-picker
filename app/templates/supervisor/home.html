@@ -1,8 +1,8 @@
 {% extends "supervisor/base.html" %}
 {% block controls %}
   {% if data %}
-  <nav aria-label="Warehouse">
-    <a href="/supervisor/{{ data.warehouse.id }}/simulations">Simulator</a>
+  <nav aria-label="Dashboard pages">
+    <a href="/supervisor/{{ data.warehouse.id }}/simulations">Compare picking plans</a>
     {% if user.role.value == "admin" %}<a href="/supervisor/{{ data.warehouse.id }}/rules">Picking rules</a>{% endif %}
     {% for warehouse in warehouses %}
     <a href="/supervisor/{{ warehouse.id }}" {% if warehouse.id == data.warehouse.id %}aria-current="page"{% endif %}>{{ warehouse.name }}</a>
@@ -16,7 +16,7 @@
 {% block content %}
   {% if data %}
   <div class="heading">
-    <div><p class="eyebrow">Warehouse operations</p><h1>{{ data.warehouse.name }}</h1></div>
+    <div><p class="eyebrow">Today in the warehouse</p><h1>{{ data.warehouse.name }}</h1></div>
     <div class="connection"><span id="live-state">Connecting</span>
       <button type="button" id="refresh">Refresh</button></div>
   </div>

@@ -2,7 +2,7 @@
 {% block content %}
 <a href="/supervisor/{{ warehouse }}">Back to dashboard</a>
 <h1>Picking rules</h1>
-<p class="muted">Conditions are combined. Rules are evaluated in the order shown, and the first action for each field wins.</p>
+<p class="muted">An item must match everything you select. Earlier rules take priority when two rules change the same thing.</p>
 <div class="grid">
 <section class="card">
   <h2>Create or test a rule</h2>
@@ -10,8 +10,8 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Rule name<input name="name" required maxlength="80"></label>
     <fieldset><legend>Match</legend>
-      <label>SKU<input name="sku" maxlength="64" placeholder="Any SKU"></label>
-      {% for key, label in [('hazmat', 'Hazmat'), ('fragile', 'Fragile')] %}
+      <label>Item code<input name="sku" maxlength="64" placeholder="Any Item code"></label>
+      {% for key, label in [('hazmat', 'Hazardous item'), ('fragile', 'Fragile')] %}
       <label>{{ label }}<select name="{{ key }}"><option value="">Either</option><option value="yes">Yes</option><option value="no">No</option></select></label>
       {% endfor %}
       <label>Minimum units<input name="minimum_units" min="1" max="100000" type="number"></label>
@@ -22,9 +22,9 @@
       <label class="check"><input type="checkbox" name="same_day" value="true"> Due today (UTC)</label>
     </fieldset>
     <fieldset><legend>Test without saving</legend>
-      <label>Sample SKU<input name="preview_sku" maxlength="64"></label>
+      <label>Sample item code<input name="preview_sku" maxlength="64"></label>
       <label>Sample quantity<input name="preview_quantity" min="1" max="100000" type="number"></label>
-      <p class="muted">Enter a sample SKU to preview this draft against the existing rules. Clear it to save the rule.</p>
+      <p class="muted">Enter a sample item code to preview this draft against the existing rules. Clear it to save the rule.</p>
     </fieldset>
     <button>Save or test rule</button>
   </form>
@@ -36,18 +36,29 @@
   <h2>Item profile</h2>
   <form class="action" method="post" action="/supervisor/{{ warehouse }}/rules/profile">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label>SKU<input name="sku" required maxlength="64"></label>
+    <label>Item code<input name="sku" required maxlength="64"></label>
     <label>Unit weight (g)<input name="weight" type="number" min="1" max="100000000"></label>
-    <label>Unit cube (cm³)<input name="cube" type="number" min="1" max="1000000000"></label>
-    <label class="check"><input type="checkbox" name="hazmat" value="true"> Hazmat</label>
+    <label>Space per item (cm³)<input name="cube" type="number" min="1" max="1000000000"></label>
+    <label class="check"><input type="checkbox" name="hazmat" value="true"> Hazardous item</label>
     <label class="check"><input type="checkbox" name="fragile" value="true"> Fragile</label>
     <button>Save item profile</button>
   </form>
-  <ul>{% for sku, item in book.items.items() %}<li>{{ sku }} · {{ item.weight_g or '—' }} g · {{ item.cube_cm3 or '—' }} cm³{% if item.hazmat %} · Hazmat{% endif %}{% if item.fragile %} · Fragile{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for sku, item in book.items.items() %}<li>{{ sku }} · {{ item.weight_g or '—' }} g · {{ item.cube_cm3 or '—' }} cm³{% if item.hazmat %} · Hazardous item{% endif %}{% if item.fragile %} · Fragile{% endif %}</li>{% endfor %}</ul>
   <h2>Active rules</h2>
   {% for rule in book.rules %}
   <article class="entry"><strong>{{ rule.name }}</strong>
-    <p>{{ rule.when.model_dump(exclude_none=true) | tojson }} → {{ rule.then.model_dump(exclude_none=true) | tojson }}</p>
+    <p><strong>Matches</strong>
+      {% if rule.when.sku %} · Item {{ rule.when.sku }}{% endif %}
+      {% if rule.when.hazmat is not none %} · {{ 'Hazardous' if rule.when.hazmat else 'Non-hazardous' }}{% endif %}
+      {% if rule.when.fragile is not none %} · {{ 'Fragile' if rule.when.fragile else 'Non-fragile' }}{% endif %}
+      {% if rule.when.minimum_units %} · At least {{ rule.when.minimum_units }} units{% endif %}
+      {% if not rule.when.model_dump(exclude_none=true) %} · All items{% endif %}
+    </p>
+    <p><strong>Do this</strong>
+      {% if rule.then.zone %} · Pick from {{ rule.then.zone }}{% endif %}
+      {% if rule.then.priority is not none %} · Set priority to {{ rule.then.priority }}{% endif %}
+      {% if rule.then.deadline %} · Due the same day{% endif %}
+    </p>
     <form action="/supervisor/{{ warehouse }}/rules/delete" method="post">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="name" value="{{ rule.name }}">

@@ -5,6 +5,48 @@
     const feedback = document.getElementById("feedback");
     const connection = document.getElementById("live-state");
     let chart, pending = false, retry = 1000, timer;
+    let query = "", stateFilter = "";
+
+    function filterOrders() {
+        const form = document.getElementById("order-filters");
+        if (!form) return;
+        form.hidden = false;
+        const rows = [...source.querySelectorAll("[data-order-ref]")];
+        const needle = query.trim().toLowerCase();
+        let shown = 0;
+        for (const row of rows) {
+            row.hidden = !row.dataset.orderRef.toLowerCase().includes(needle)
+                || Boolean(stateFilter && stateFilter !== row.dataset.orderState);
+            if (!row.hidden) shown++;
+        }
+        const summary = document.getElementById("order-matches");
+        summary.hidden = false;
+        summary.textContent = shown ? "Showing " + shown + " of " + rows.length + " orders." : "No orders match those filters.";
+    }
+
+    function restoreFilters() {
+        const form = document.getElementById("order-filters");
+        if (!form) return;
+        form.elements.query.value = query;
+        form.elements.status.value = stateFilter;
+        filterOrders();
+    }
+
+    source.addEventListener("input", (event) => {
+        const form = event.target.closest("#order-filters");
+        if (!form) return;
+        query = form.elements.query.value;
+        stateFilter = form.elements.status.value;
+        filterOrders();
+    });
+    source.addEventListener("submit", (event) => {
+        if (event.target.id === "order-filters") event.preventDefault();
+    });
+    source.addEventListener("reset", (event) => {
+        if (event.target.id !== "order-filters") return;
+        query = stateFilter = "";
+        setTimeout(restoreFilters);
+    });
 
     function draw() {
         const canvas = document.getElementById("orders-chart");
@@ -15,10 +57,10 @@
         chart = new window.Chart(canvas, {
             type: "bar",
             data: {
-                labels: states,
+                labels: ["Waiting", "Being picked", "Done", "Cancelled"],
                 datasets: [{
                     data: states.map((state) => counts[state] || 0),
-                    backgroundColor: ["#647977", "#b66015", "#187656", "#975047"],
+                    backgroundColor: ["#6454be", "#c26925", "#138169", "#9b6075"],
                     borderRadius: 5,
                 }],
             },
@@ -31,7 +73,7 @@
     }
 
     function refresh(force = false) {
-        if (!force && source.querySelector("form:focus-within")) {
+        if (!force && source.querySelector("form:not(#order-filters):focus-within")) {
             pending = true;
             return;
         }
@@ -51,7 +93,7 @@
             timer = setTimeout(refresh, 250);
         };
         socket.onclose = () => {
-            connection.textContent = "Polling · reconnecting";
+            connection.textContent = "Reconnecting";
             setTimeout(connect, retry);
             retry = Math.min(30_000, retry * 2);
         };
@@ -60,7 +102,7 @@
     document.getElementById("refresh").onclick = () => refresh(true);
     source.addEventListener("focusout", () => { if (pending) setTimeout(refresh); });
     document.body.addEventListener("htmx:afterSwap", (event) => {
-        if (event.detail.target.id === "dashboard") draw();
+        if (event.detail.target.id === "dashboard") { draw(); restoreFilters(); }
     });
     document.body.addEventListener("htmx:afterRequest", (event) => {
         const xhr = event.detail.xhr;
@@ -72,5 +114,6 @@
     document.body.addEventListener("supervisor-change", () => refresh(true));
     setInterval(refresh, 30_000);
     draw();
+    restoreFilters();
     connect();
 })();

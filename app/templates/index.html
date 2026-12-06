@@ -3,13 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PickPlot WMS</title>
+  <title>PickPlot · Warehouse tools</title>
+  <link rel="stylesheet" href="/static/supervisor.css">
 </head>
 <body>
-  <main>
-    <h1>PickPlot warehouse management</h1>
-    <p>Use the API to sign in, view your tenant's warehouses, and register location codes.</p>
-    <nav aria-label="Service links"><a href="/picker">Open picker app</a> · <a href="/supervisor">Open supervisor dashboard</a> · <a href="/layout-editor">Open layout editor</a> · <a href="/docs">Open API documentation</a> · <a href="/health/ready">Check service readiness</a></nav>
+  <header class="toolbar"><a href="/" class="brand"><span class="brand-mark" aria-hidden="true">P</span> PickPlot</a></header>
+  <main class="start">
+    <div class="start-hero"><h1>What would you like to do?</h1><p>Pick orders, check how the team is doing, or change the warehouse map.</p></div>
+    <nav class="start-options" aria-label="Warehouse tools">
+      <a class="card" href="/picker"><span class="entry-mark" aria-hidden="true">↗</span><h2>Pick orders</h2><p>See where to go, scan items, and save what you picked.</p></a>
+      <a class="card" href="/supervisor"><span class="entry-mark" aria-hidden="true">↗</span><h2>Manage the team</h2><p>Check orders, review problems, and compare picking plans.</p></a>
+      <a class="card" href="/layout-editor"><span class="entry-mark" aria-hidden="true">↗</span><h2>Edit the warehouse map</h2><p>Arrange aisles and shelves and set where the team starts.</p></a>
+    </nav>
+    <p class="muted"><a href="/docs">Developer tools</a></p>
   </main>
 </body>
 </html>
