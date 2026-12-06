@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PickPlot · Warehouse configuration</title>
+<style>
+* { box-sizing:border-box }
+body { margin:auto; max-width:1050px; padding:24px; background:#eef4ef; color:#17352f; font:16px/1.5 system-ui }
+header { padding-bottom:12px; border-bottom:1px solid #b6c8bf }
+h1 { font-size:clamp(30px,5vw,48px); line-height:1.05; letter-spacing:-.04em }
+main { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px; margin-top:16px }
+section { border:1px solid #b6c8bf; background:#fff; padding:18px; border-radius:14px }
+input,select,textarea,button { font:inherit; color:inherit; padding:8px; border:1px solid #718e82; border-radius:6px }
+input,select,textarea { display:block; width:100%; margin-bottom:12px }
+textarea { min-height:16rem; font:14px/1.4 monospace }
+button { background:#195a48; color:white; margin:0 5px 5px 0; cursor:pointer }
+:focus-visible { outline:3px solid #9a5b1f; outline-offset:2px }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; background:#eef4ef; padding:12px; min-height:4em }
+</style>
+</head>
+<body>
+<header><h1>PickPlot warehouse configuration</h1><p>Configure a warehouse and check a pick route against its saved rules.</p></header>
+<main>
+<section>
+<h2>Warehouse</h2>
+<form id="connect">
+<label for="key">Tenant key</label>
+<input type="password" id="key" required autocomplete="off">
+<button>Connect</button>
+</form>
+<label for="warehouse">Saved warehouse</label>
+<select id="warehouse"><option value="">New warehouse</option></select>
+<label for="configuration">Warehouse configuration (JSON)</label>
+<textarea id="configuration" spellcheck="false"></textarea>
+<button id="example" type="button">Load example configuration</button>
+<button id="save" type="button">Save configuration</button>
+</section>
+<section>
+<h2>Route preview</h2>
+<form id="plan">
+<label for="start">Start location code</label><input id="start" required>
+<label for="stops">Pick locations, separated by commas</label><input id="stops" required>
+<button>Plan route</button>
+</form>
+<pre id="output" aria-live="polite"></pre>
+<a href="/docs">API documentation</a>
+</section>
+</main>
+<p id="status" role="status"></p>
+<script>
+const element = id => document.getElementById(id);
+const selection = element("warehouse");
+const configuration = element("configuration");
+let key = "";
+let revision = 0;
+let busy = false;
+
+async function api(path, method = "GET", body) {
+    const response = await fetch(path, {
+        method,
+        headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        const message = Array.isArray(data.detail)
+            ? data.detail.map(error => error.loc.join(".") + " " + error.msg).join("; ")
+            : data.detail;
+        throw new Error(message || "Request failed.");
+    }
+    return data;
+}
+
+function action(handler) {
+    return async event => {
+        event.preventDefault();
+        if (busy) return;
+        busy = true;
+        const controls = document.querySelectorAll("button, select, textarea, input");
+        controls.forEach(control => control.disabled = true);
+        element("status").textContent = "";
+        try {
+            await handler();
+        } catch (error) {
+            element("status").textContent = error.message;
+        } finally {
+            busy = false;
+            controls.forEach(control => control.disabled = false);
+        }
+    };
+}
+
+async function listWarehouses(selected = "") {
+    const rows = await api("/warehouses");
+    selection.replaceChildren(new Option("New warehouse", ""), ...rows.map(row => new Option(row.name, row.id)));
+    selection.value = selected;
+}
+
+function showWarehouse(row) {
+    revision = row?.revision || 0;
+    configuration.value = row ? JSON.stringify(row.config, null, 2) : "";
+    element("output").textContent = "";
+}
+
+element("connect").addEventListener("submit", action(async () => {
+    key = element("key").value.trim();
+    element("key").value = "";
+    selection.replaceChildren(new Option("New warehouse", ""));
+    showWarehouse(null);
+    await listWarehouses();
+    element("status").textContent = "Tenant connected.";
+}));
+
+selection.addEventListener("change", action(async () => {
+    showWarehouse(null);
+    if (selection.value) showWarehouse(await api("/warehouses/" + selection.value));
+}));
+
+element("example").addEventListener("click", () => {
+    configuration.value = JSON.stringify({
+        name: "Example warehouse",
+        location_format: { separator: "-", segments: [{ alphabet: "letters", width: 1 }, { alphabet: "digits", width: 2 }] },
+        locations: ["A-01", "A-02", "B-01"],
+        edges: [
+            { source: "A-01", target: "A-02", cost: 3, bidirectional: true },
+            { source: "A-01", target: "B-01", cost: 2, bidirectional: true }
+        ],
+        strategy: "nearest_next",
+        rules: { return_to_start: true, max_stops: 20 }
+    }, null, 2);
+    element("start").value = "A-01";
+    element("stops").value = "A-02, B-01";
+});
+
+element("save").addEventListener("click", action(async () => {
+    const config = JSON.parse(configuration.value);
+    if (selection.value && !revision) throw new Error("Reload the configuration before saving.");
+    const row = selection.value
+        ? await api("/warehouses/" + selection.value, "PUT", { revision, config })
+        : await api("/warehouses", "POST", config);
+    if (!Array.from(selection.options).some(option => option.value === row.id)) {
+        selection.add(new Option(row.config.name, row.id));
+    }
+    selection.value = row.id;
+    selection.selectedOptions[0].textContent = row.config.name;
+    showWarehouse(row);
+    element("status").textContent = "Saved revision " + row.revision + ".";
+}));
+
+element("plan").addEventListener("submit", action(async () => {
+    element("output").textContent = "";
+    if (!selection.value) throw new Error("Save or select a warehouse first.");
+    const result = await api("/warehouses/" + selection.value + "/routes", "POST", {
+        start: element("start").value.trim(),
+        stops: element("stops").value.split(",").map(code => code.trim())
+    });
+    element("output").textContent = JSON.stringify(result, null, 2);
+}));
+</script>
+</body>
+</html>
