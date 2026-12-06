@@ -1,0 +1,42 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, TenantOwned
+
+
+class PickOutcome(TenantOwned, Base):
+    __tablename__ = "pick_outcomes"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "warehouse_id", "task_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id", "task_id"],
+            ["tasks.tenant_id", "tasks.warehouse_id", "tasks.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "worker_id"], ["workers.tenant_id", "workers.id"]
+        ),
+        ForeignKeyConstraint(["tenant_id", "sku_id"], ["skus.tenant_id", "skus.id"]),
+        CheckConstraint("mode IN ('complete','short','substitute')", name="mode"),
+        CheckConstraint("quantity >= 0", name="nonnegative_quantity"),
+    )
+
+    warehouse_id: Mapped[UUID]
+    task_id: Mapped[UUID]
+    worker_id: Mapped[UUID]
+    sku_id: Mapped[UUID]
+    quantity: Mapped[int]
+    mode: Mapped[str] = mapped_column(String(16))
+    reason: Mapped[str | None] = mapped_column(String(240))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

@@ -35,6 +35,7 @@ services:
       <<: *database
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       REDIS_URL: redis://redis:6379/0
+      PICKPLOT_ORIGIN: ${PICKPLOT_ORIGIN:-}
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}

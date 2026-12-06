@@ -1,5 +1,6 @@
 from app.models.accounts import Role, Tenant, Worker
 from app.models.base import Base
+from app.models.execution import PickOutcome
 from app.models.layout import Location, Warehouse, Zone
 from app.models.operations import (
     SKU,
@@ -22,6 +23,7 @@ __all__ = [
     "Order",
     "OrderLine",
     "PickGroup",
+    "PickOutcome",
     "Role",
     "Task",
     "Tenant",

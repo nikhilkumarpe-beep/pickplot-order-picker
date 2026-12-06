@@ -1,0 +1,236 @@
+from dataclasses import dataclass
+from uuid import UUID
+
+from app.models import Warehouse
+from app.repositories.execution import ExecutionRepository, WorkItem
+from app.repositories.picking import PickingRepository
+from app.schemas.execution import PickConfirmation, PickSubmission, SubstitutionPolicy
+from app.schemas.graph import GraphLayout
+from app.schemas.routing import RouteRequest, RouteResult
+from app.services.errors import Conflict, InvalidConfiguration, MissingResource
+from app.services.picking import PickingService
+from app.services.routing import RoutingService
+
+
+def alternatives(warehouse: Warehouse, sku: str) -> list[str]:
+    policy = warehouse.rules.get("substitutions")
+    if not isinstance(policy, dict):
+        return []
+    items = policy.get(sku)
+    return (
+        [item for item in items if isinstance(item, str) and item != sku]
+        if isinstance(items, list)
+        else []
+    )
+
+
+@dataclass(frozen=True)
+class Marker:
+    x: int
+    y: int
+
+
+@dataclass(frozen=True)
+class FloorMap:
+    floor: int
+    paths: list[str]
+    next_pick: Marker | None
+    view_box: str
+
+
+@dataclass(frozen=True)
+class PickerView:
+    warehouse: Warehouse
+    task: WorkItem | None
+    options: list[str]
+    maps: list[FloorMap]
+    navigation_error: str = ""
+
+
+def render_maps(layout: GraphLayout, route: RouteResult, code: str) -> list[FloorMap]:
+    nodes = {node.id: node for node in layout.nodes}
+    route_floors = sorted({nodes[node].floor for node in route.path})
+    maps = []
+    next_node = next(
+        (node for node in nodes.values() if node.location_code == code), None
+    )
+    for floor in route_floors:
+        visible = [node for node in nodes.values() if node.floor == floor]
+        x = min(p.x for p in visible)
+        y = min(p.y for p in visible)
+        width = max(16, max(p.x for p in visible) - x)
+        height = max(16, max(p.y for p in visible) - y)
+        segments: list[list[str]] = []
+        current: list[str] = []
+        for identifier in route.path:
+            node = nodes[identifier]
+            if node.floor == floor:
+                current.append(f"{node.x},{node.y}")
+            elif current:
+                segments.append(current)
+                current = []
+        if current:
+            segments.append(current)
+        marker = (
+            Marker(next_node.x, next_node.y)
+            if next_node and next_node.floor == floor
+            else None
+        )
+        maps.append(
+            FloorMap(
+                floor,
+                [" ".join(segment) for segment in segments],
+                marker,
+                f"{x - 8} {y - 8} {width + 16} {height + 16}",
+            )
+        )
+    return maps
+
+
+class ExecutionService:
+    def __init__(
+        self,
+        execution: ExecutionRepository,
+        picking: PickingRepository,
+        routing: RoutingService,
+    ) -> None:
+        self.execution = execution
+        self.picking = picking
+        self.routing = routing
+
+    async def _warehouse(self) -> Warehouse:
+        row = await self.picking.warehouse()
+        if row is None:
+            raise MissingResource("Warehouse not found.")
+        return row
+
+    async def next(self) -> PickerView:
+        warehouse = await self._warehouse()
+        work = await self.execution.next_group()
+        if not work:
+            return PickerView(warehouse, None, [], [])
+        task = work[0]
+        try:
+            if warehouse.layout_graph is None:
+                raise InvalidConfiguration(
+                    "No published layout. Confirm using the location label."
+                )
+            layout = GraphLayout.model_validate(warehouse.layout_graph)
+            request = RouteRequest(
+                locations=list(dict.fromkeys(item.code for item in work)),
+                algorithm="s_shape",
+                return_to_entry=False,
+            )
+            route = await self.routing.plan(warehouse.id, request)
+            task = next(item for item in work if item.code == route.pick_order[0])
+            return PickerView(
+                warehouse,
+                task,
+                alternatives(warehouse, task.sku),
+                render_maps(layout, route, task.code),
+            )
+        except (InvalidConfiguration, ValueError):
+            return PickerView(
+                warehouse,
+                task,
+                alternatives(warehouse, task.sku),
+                [],
+                "No route preview is available. Confirm using the location label.",
+            )
+
+    async def claim(self, worker_id: UUID) -> str:
+        await self.execution.lock_worker()
+        if await self.execution.next_group():
+            return "You already have assigned work for this warehouse."
+        claim = await PickingService(self.picking).claim(worker_id)
+        return (
+            "Pick group assigned." if claim else "No pick group is currently available."
+        )
+
+    async def confirm(self, task_id: UUID, data: PickSubmission) -> PickConfirmation:
+        item = await self.execution.lock_task(task_id)
+        if item is None:
+            raise Conflict("This pick is no longer assigned to you.")
+        if data.location != item.code:
+            raise InvalidConfiguration("Wrong location. Scan " + item.code + ".")
+        if data.mode != "substitute" and data.item != item.sku:
+            raise InvalidConfiguration("Wrong item. Scan " + item.sku + ".")
+        if data.mode == "short":
+            if data.quantity >= item.task.quantity or not data.reason:
+                raise InvalidConfiguration(
+                    "Enter a quantity below the assigned amount and a short-pick reason."
+                )
+        else:
+            if data.quantity != item.task.quantity:
+                raise InvalidConfiguration(
+                    f"Enter the exact assigned quantity of {item.task.quantity}."
+                )
+            if data.mode == "substitute" and not data.reason:
+                raise InvalidConfiguration("Enter a substitution reason.")
+
+        sku_id = item.sku_id
+        if data.mode == "substitute":
+            warehouse = await self._warehouse()
+            if data.item not in alternatives(warehouse, item.sku):
+                raise InvalidConfiguration(
+                    "This substitution is not approved for the warehouse."
+                )
+            known = await self.picking.skus({data.item})
+            sku_id = known.get(data.item, item.sku_id)
+            if sku_id == item.sku_id:
+                raise InvalidConfiguration("The approved substitute is unavailable.")
+
+        stock = await self.execution.lock_stock(
+            item.task.location_id, {item.sku_id, sku_id}
+        )
+        reserved = stock.get(item.sku_id)
+        picked = stock.get(sku_id)
+        if reserved is None or reserved.reserved < item.task.quantity:
+            raise Conflict("The task's inventory reservation is unavailable.")
+        if picked is None or (
+            sku_id != item.sku_id and picked.on_hand - picked.reserved < data.quantity
+        ):
+            raise Conflict(
+                "The substitute has insufficient available stock at this location."
+            )
+        reserved.reserved -= item.task.quantity
+        picked.on_hand -= data.quantity
+        self.execution.finish(
+            item, sku_id, data.item, data.quantity, data.mode, data.reason
+        )
+        return PickConfirmation(
+            task_id=item.task.id, mode=data.mode, item=data.item, quantity=data.quantity
+        )
+
+
+async def configure_substitutions(
+    picking: PickingRepository,
+    policy: SubstitutionPolicy,
+    worker_id: UUID,
+) -> SubstitutionPolicy:
+    warehouse = await picking.warehouse(lock=True)
+    if warehouse is None:
+        raise MissingResource("Warehouse not found.")
+    codes = set(policy.substitutions)
+    for source, values in policy.substitutions.items():
+        if (
+            not 1 <= len(values) <= 20
+            or source in values
+            or len(set(values)) != len(values)
+        ):
+            raise InvalidConfiguration(
+                "Each substitution list needs 1–20 unique alternatives to the original SKU."
+            )
+        codes.update(values)
+    known = await picking.skus(codes)
+    if codes - known.keys():
+        raise InvalidConfiguration("Substitution policy contains an unknown SKU.")
+    warehouse.rules = warehouse.rules | {"substitutions": policy.substitutions}
+    picking.audit(
+        worker_id,
+        "picking.substitutions_configured",
+        "warehouse",
+        warehouse.id,
+        {"policies": len(policy.substitutions)},
+    )
+    return policy

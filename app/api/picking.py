@@ -9,12 +9,14 @@ from app.api.dependencies import Current, Database, Manager
 from app.models import Role
 from app.repositories.picking import PickingRepository
 from app.schemas.auth import Identity
+from app.schemas.execution import SubstitutionPolicy
 from app.schemas.picking import (
     Claim,
     IncomingOrders,
     IngestionResult,
     PickingConfiguration,
 )
+from app.services.execution import configure_substitutions
 from app.services.order_import import MAX_UPLOAD, parse_orders_csv
 from app.services.picking import PickingService
 
@@ -72,3 +74,10 @@ async def upload_csv(
 async def claim(service: Picking, user: Picker) -> Claim | Response:
     result = await service.claim(user.id)
     return result if result is not None else Response(status_code=204)
+
+
+@router.put("/substitutions")
+async def substitutions(
+    data: SubstitutionPolicy, service: Picking, user: Manager
+) -> SubstitutionPolicy:
+    return await configure_substitutions(service.repository, data, user.id)

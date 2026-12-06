@@ -1,0 +1,47 @@
+<section id="work" aria-labelledby="work-title" hx-history="false">
+  {% if message %}<p role="{{ 'alert' if error else 'status' }}" class="{{ 'error' if error else 'success' }}">{{ message }}</p>{% endif %}
+  {% if workspace and workspace.task %}
+    {% set work = workspace.task %}
+    <p class="eyebrow">{{ workspace.warehouse.name }} · Order {{ work.order_ref }}</p>
+    <h1 id="work-title">Pick {{ work.task.quantity }} × {{ work.sku }}</h1>
+    <p class="location">Location <strong>{{ work.code }}</strong></p>
+    {% if workspace.maps %}
+    <details class="card map" open>
+      <summary>Route from warehouse entry</summary>
+      {% for map in workspace.maps %}
+      <p>Floor {{ map.floor }}{% if map.next_pick %} · Next pick{% endif %}</p>
+      <svg viewBox="{{ map.view_box }}" role="img" aria-label="Floor {{ map.floor }}{% if map.next_pick %}, next pick {{ work.code }}{% endif %}">
+        {% for path in map.paths %}<polyline points="{{ path }}" fill="none" class="route-line" vector-effect="non-scaling-stroke"/>{% endfor %}
+        {% if map.next_pick %}<circle cx="{{ map.next_pick.x }}" cy="{{ map.next_pick.y }}" r="4" class="map-pick" vector-effect="non-scaling-stroke"/>{% endif %}
+      </svg>
+      {% endfor %}
+    </details>
+    {% elif workspace.navigation_error %}<p>{{ workspace.navigation_error }}</p>{% endif %}
+    {% set target = '/picker/' ~ workspace.warehouse.id ~ '/tasks/' ~ work.task.id %}
+    <form class="card" action="{{ target }}" method="post" hx-post="{{ target }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p>Scan with your camera or a paired Bluetooth keyboard scanner, or type the codes.</p>
+      <div class="scan-field"><label>Location code <input id="scan-location" name="location" data-scan-input data-next="scan-item" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+        <button type="button" data-camera-target="scan-location">Scan location</button></div>
+      <div class="scan-field"><label>Item code <input id="scan-item" name="item" data-scan-input data-next="pick-quantity" maxlength="64" autocapitalize="characters" autocomplete="off" required></label>
+        <button type="button" data-camera-target="scan-item">Scan item</button></div>
+      <label>Quantity picked <input id="pick-quantity" name="quantity" type="number" inputmode="numeric" min="0" max="{{ work.task.quantity }}" step="1" required></label>
+      <label>Outcome <select name="mode" id="pick-mode">
+        <option value="complete">Complete pick</option>
+        <option value="short">Short pick</option>
+        {% if workspace.options %}<option value="substitute">Substitute item</option>{% endif %}
+      </select></label>
+      {% if workspace.options %}<p>Approved substitutes: {{ workspace.options | join(', ') }}.</p>{% endif %}
+      <label>Reason for short pick or substitution <input name="reason" maxlength="240"></label>
+      <button type="submit" class="primary">Record pick</button>
+    </form>
+  {% else %}
+    <h1 id="work-title">No assigned picks</h1>
+    {% if workspace %}
+      {% set claim = '/picker/' ~ workspace.warehouse.id ~ '/claim' %}
+      <form action="{{ claim }}" method="post" hx-post="{{ claim }}" hx-target="#work" hx-swap="outerHTML" hx-disabled-elt="find button[type='submit']">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="primary">Claim next group</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>

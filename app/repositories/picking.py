@@ -37,10 +37,12 @@ class PickingRepository:
         self.tenant_id = tenant_id
         self.warehouse_id = warehouse_id
 
-    async def warehouse(self) -> Warehouse | None:
+    async def warehouse(self, *, lock: bool = False) -> Warehouse | None:
         query = select(Warehouse).where(
             Warehouse.tenant_id == self.tenant_id, Warehouse.id == self.warehouse_id
         )
+        if lock:
+            query = query.with_for_update().execution_options(populate_existing=True)
         return (await self.session.scalars(query)).one_or_none()
 
     async def start_receipt(

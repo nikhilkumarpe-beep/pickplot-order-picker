@@ -35,6 +35,7 @@ class Site:
     zones: dict[str, tuple[tuple[str, int, int, int], ...]]
     sku: str
     product: str
+    substitute: tuple[str, str] | None = None
 
 
 SITES = (
@@ -51,13 +52,18 @@ SITES = (
             "staging": [0, 0],
             "entry": [0, 1],
         },
-        {"max_order_lines": 8, "scan_required": True},
+        {
+            "max_order_lines": 8,
+            "scan_required": True,
+            "substitutions": {"USB-C": ["USB-C-ALT"]},
+        },
         {
             "PACK": (("C-A-01", 1, 1, 0), ("C-A-02", 1, 3, 0)),
             "SHELF": (("C-B-01", 3, 4, 1), ("C-B-02", 5, 4, 1)),
         },
         "USB-C",
         "USB-C cable",
+        ("USB-C-ALT", "Alternate USB-C cable"),
     ),
     Site(
         "retail",
@@ -196,6 +202,20 @@ async def add_site(session: AsyncSession, site: Site, password_hash: str) -> Non
         ]
     )
     await session.flush()
+    if site.substitute is not None:
+        alt_code, alt_label = site.substitute
+        alternative = SKU(tenant_id=tenant_id, code=alt_code, name=alt_label)
+        session.add(alternative)
+        await session.flush()
+        session.add(
+            Inventory(
+                tenant_id=tenant_id,
+                location_id=locations[0].id,
+                sku_id=alternative.id,
+                on_hand=15,
+                reserved=0,
+            )
+        )
     picker = next(worker for worker in workers if worker.role == Role.PICKER)
     session.add_all(
         [

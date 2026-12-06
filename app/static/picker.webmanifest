@@ -1,0 +1,14 @@
+{
+  "id": "/picker",
+  "name": "PickPlot Picker",
+  "short_name": "PickPlot",
+  "start_url": "/picker",
+  "scope": "/picker",
+  "display": "standalone",
+  "theme_color": "#134734",
+  "background_color": "#f2f7f3",
+  "icons": [
+    {"src":"/static/picker-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/static/picker-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

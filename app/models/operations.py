@@ -128,6 +128,7 @@ class IngestionReceipt(TenantOwned, Base):
 class Task(TenantOwned, Base):
     __tablename__ = "tasks"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "warehouse_id", "id"),
         ForeignKeyConstraint(
             ["tenant_id", "warehouse_id", "pick_group_id"],
             ["pick_groups.tenant_id", "pick_groups.warehouse_id", "pick_groups.id"],

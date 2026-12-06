@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
+from app.api.picker_web import router as picker_web_router
 from app.api.picking import router as picking_router
 from app.api.routes import router
 from app.api.routing import router as routing_router
@@ -69,6 +70,7 @@ def error_response(
 app = FastAPI(title="PickPlot WMS", lifespan=lifespan)
 app.include_router(router)
 app.include_router(picking_router)
+app.include_router(picker_web_router)
 app.include_router(routing_router)
 app.mount(
     "/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static"

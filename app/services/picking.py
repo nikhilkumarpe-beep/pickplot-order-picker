@@ -73,8 +73,8 @@ class PickingService:
     def __init__(self, repository: PickingRepository) -> None:
         self.repository = repository
 
-    async def warehouse(self) -> Warehouse:
-        row = await self.repository.warehouse()
+    async def warehouse(self, *, lock: bool = False) -> Warehouse:
+        row = await self.repository.warehouse(lock=lock)
         if row is None:
             raise MissingResource("Warehouse not found.")
         return row
@@ -82,7 +82,7 @@ class PickingService:
     async def configure(
         self, values: PickingConfiguration, worker_id: UUID
     ) -> PickingConfiguration:
-        row = await self.warehouse()
+        row = await self.warehouse(lock=True)
         self.repository.configure(row, values)
         self.repository.audit(
             worker_id,
