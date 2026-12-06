@@ -1,5 +1,6 @@
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 from time import monotonic
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -28,20 +29,31 @@ async def identity(socket: WebSocket) -> Identity:
 
 @router.websocket("/events")
 async def events(socket: WebSocket) -> None:
+    def private_topic(user: Identity) -> str:
+        return channel(user.tenant_id, user.id)
+
+    await stream_changes(socket, identity, private_topic)
+
+
+async def stream_changes(
+    socket: WebSocket,
+    authenticate: Callable[[WebSocket], Awaitable[Identity]],
+    topic: Callable[[Identity], str],
+) -> None:
     scheme = "https" if socket.url.scheme == "wss" else "http"
     origin = os.getenv("PICKPLOT_ORIGIN") or f"{scheme}://{socket.url.netloc}"
     if socket.headers.get("origin") != origin.rstrip("/"):
         await socket.close(code=1008)
         return
     try:
-        worker = await identity(socket)
+        worker = await authenticate(socket)
     except Unauthorized:
         await socket.close(code=1008)
         return
     redis: Redis = socket.app.state.redis
     try:
         async with redis.pubsub() as subscriber:
-            await subscriber.subscribe(channel(worker.tenant_id, worker.id))
+            await subscriber.subscribe(topic(worker))
             await subscriber.get_message(timeout=1.0)
             await socket.accept()
             await socket.send_json({"type": "ready"})
@@ -57,7 +69,7 @@ async def events(socket: WebSocket) -> None:
                     ignore_subscribe_messages=True, timeout=0.8
                 )
                 if monotonic() >= recheck or change is not None:
-                    await identity(socket)
+                    await authenticate(socket)
                     recheck = monotonic() + 15
                 if change and change["data"] == b"picking.changed":
                     await socket.send_json({"type": "picking.changed"})

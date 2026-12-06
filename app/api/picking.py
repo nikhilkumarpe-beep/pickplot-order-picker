@@ -27,7 +27,7 @@ from app.schemas.picking import (
 )
 from app.services.execution import configure_substitutions
 from app.services.order_import import MAX_UPLOAD, parse_orders_csv
-from app.services.picker_events import publish_change
+from app.services.picker_events import publish_change, publish_warehouse
 from app.services.picking import PickingService
 
 router = APIRouter(prefix="/api/v1/warehouses/{warehouse_id}", tags=["picking"])
@@ -59,20 +59,42 @@ async def configure(
 
 @router.post("/orders/webhook", status_code=201)
 async def webhook(
-    data: IncomingOrders, key: Key, service: Picking, user: Manager
+    data: IncomingOrders,
+    key: Key,
+    service: Picking,
+    user: Manager,
+    request: Request,
+    background: BackgroundTasks,
 ) -> IngestionResult:
-    return await service.ingest(data, key, user.id)
+    result = await service.ingest(data, key, user.id)
+    background.add_task(
+        publish_warehouse,
+        request.app.state.redis,
+        user.tenant_id,
+        service.repository.warehouse_id,
+    )
+    return result
 
 
 @router.post("/orders/csv", status_code=201)
 async def upload_csv(
-    file: Annotated[UploadFile, File()], key: Key, service: Picking, user: Manager
+    file: Annotated[UploadFile, File()],
+    key: Key,
+    service: Picking,
+    user: Manager,
+    request: Request,
+    background: BackgroundTasks,
 ) -> IngestionResult:
     content = await file.read(MAX_UPLOAD + 1)
     if len(content) > MAX_UPLOAD:
         raise HTTPException(413, "CSV exceeds the 1 MB limit.")
-    return await service.ingest(
-        await run_in_threadpool(parse_orders_csv, content), key, user.id
+    return await webhook(
+        await run_in_threadpool(parse_orders_csv, content),
+        key,
+        service,
+        user,
+        request,
+        background,
     )
 
 
@@ -89,6 +111,12 @@ async def claim(
         return Response(status_code=204)
     background.add_task(
         publish_change, request.app.state.redis, user.tenant_id, user.id
+    )
+    background.add_task(
+        publish_warehouse,
+        request.app.state.redis,
+        user.tenant_id,
+        service.repository.warehouse_id,
     )
     return result
 

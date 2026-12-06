@@ -1,8 +1,8 @@
 # PickPlot WMS
 
-## Level 6 — Offline picks and live updates
+## Level 7 — Supervisor operations
 
-Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Level 6 adds offline replay and live refresh to the mobile picker.
+Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. The supervisor console brings warehouse status, pick activity, exception review, and release controls together.
 
 ### Decisions
 
@@ -19,11 +19,19 @@ Python 3.12, FastAPI, async SQLAlchemy, PostgreSQL, Redis and Docker Compose. Le
 - Rejected scans keep the server's inventory and assignment state. The device displays the rejection, refreshes the server assignment, and lets the picker dismiss the consumed event and re-scan.
 - Redis pub/sub carries private worker refresh hints after transaction commit. WebSockets verify origin and active session. Reconnect refreshes current state because Redis events are not durable.
 
+- Warehouse-scoped supervisor updates use authenticated WebSockets and HTMX fragments. The dashboard also polls every 30 seconds so a missed Redis hint or advancing SLA clock cannot leave it stale.
+- Order status derives from task progress. The rate counts lines whose allocations all have confirmations, with at least one confirmation in the past hour. Accuracy is exact confirmations divided by all confirmations in that hour.
+- SLA risk counts unfinished orders due by the configured threshold. The default is 60 minutes. The JSON webhook accepts a timezone-aware `due_at` and a priority from 0 to 100.
+- Groups are immediately claimable by default. Set `manual_release: true` through picking configuration to hold newly generated groups. Supervisors release selected groups together under row locks as a named wave. Claims rank released groups by the highest current order priority.
+- Short and substitute outcomes enter the inbox. Acknowledgement and priority overrides are audited. Release and review operations preserve tenant and warehouse scope.
+
 ### File tree
 
 - `app/api/`, `app/services/`, `app/repositories/` — endpoints, execution rules and scoped SQL
 - `app/models/`, `app/schemas/` — database models and request validation
 - `app/templates/picker/`, `app/static/picker*` — mobile screens, scanner, theme, offline shell and IndexedDB queue
+- `app/api/supervisor.py`, `app/repositories/supervisor.py`, `app/services/supervisor.py` — dashboard queries, access and operator actions
+- `app/templates/supervisor/`, `app/static/supervisor.*` — Chart.js and live dashboard
 - `app/api/picker_realtime.py`, `app/services/picker_events.py` — authenticated worker updates
 - `app/seed.py`, `scripts/benchmark_routing.py` — demo seed and routing benchmark
 - `migrations/`, `tests/`, `compose.yaml`, `Dockerfile` — schema, verification and local launch
@@ -45,6 +53,12 @@ To preview the map, use http://127.0.0.1:8000/layout-editor as the e-commerce Ad
 
 Use HTTPS on phones and set `PICKPLOT_ORIGIN` to the public origin when proxying TLS. Use the browser's install or Add to Home Screen menu. Pair Bluetooth scanners at the OS level in HID keyboard mode and focus a scan input.
 
+### Supervisor walkthrough
+
+Open http://127.0.0.1:8000/supervisor and sign in as `supervisor@example.com` with a seeded tenant and password. Open another tab at `/picker` as the picker and confirm the seeded assignment to see rate, scan position, and activity change. A short pick appears in the exceptions inbox.
+
+To demo a release, use the Admin or Supervisor bearer token in `/docs` to set a warehouse's picking configuration to `{"strategy":"discrete","manual_release":true,"sla_risk_minutes":60}`. Ingest orders with distinct references, select their held groups on the dashboard, and enter a wave name. The picker can then claim that work. Migration 0006 adds wave, priority, SLA, and review data while leaving existing groups claimable.
+
 ### Offline workflow
 
 Open the picker online first so the service worker can install and the device can save the assigned group. While offline, enter scans and quantities for those picks. A queued scan is pending until the server confirms it. On reconnect, the picker sends queued scans when the same worker is signed in. Conflicts remain visible for review.
@@ -64,7 +78,8 @@ For tests without Docker, set `DATABASE_URL` to a disposable PostgreSQL server w
 
 ### Status and known issues
 
-- Verified the migration against seeded Level 5 data, 25 pytest tests with PostgreSQL and Redis, strict mypy, Ruff, and a mobile Chromium run with two offline picks and a live second tab.
+- Verified migration from seeded Level 6 data, all 27 PostgreSQL and Redis tests, Ruff, strict mypy, and Chromium chart rendering, live order refresh, priority override, and wave release.
+- Live picker positions report the last confirmed scan in this warehouse. The aisle heatmap measures scan activity over 15 minutes and assigns activity to an incident aisle segment. Locations without a mapped segment appear by location code. This is a congestion proxy.
 - PostgreSQL tests cover concurrent duplicate submissions, stale picks and stable conflicts. Redis tests check worker-specific delivery and verify that a replay emits no duplicate refresh hint.
 - The offline shell can queue saved assignments with manual input or a keyboard scanner. New claims, routing, and inventory changes require the server. Sign-out clears the visible assignment snapshot. The worker's pending scans stay on the device for a later sign-in.
 - Browser-local storage assumes a trusted device. Clearing site data discards queued scans. Physical scanners, managed-device behavior, and Docker Compose remain unverified on a Docker host.

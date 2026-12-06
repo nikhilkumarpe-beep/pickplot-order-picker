@@ -142,20 +142,22 @@ async def test_picker_events_are_scoped_and_only_sent_for_new_outcomes(
 
 
 @asynccontextmanager
-async def event_stream(token: str) -> AsyncIterator[asyncio.Queue[Message]]:
+async def event_stream(
+    token: str, path: str = "/picker/events", cookie: str = "pickplot_picker"
+) -> AsyncIterator[asyncio.Queue[Message]]:
     incoming: asyncio.Queue[Message] = asyncio.Queue()
     outgoing: asyncio.Queue[Message] = asyncio.Queue()
     scope: Scope = {
         "type": "websocket",
         "scheme": "ws",
-        "path": "/picker/events",
-        "raw_path": b"/picker/events",
+        "path": path,
+        "raw_path": path.encode(),
         "root_path": "",
         "query_string": b"",
         "headers": [
             (b"host", b"testserver"),
             (b"origin", b"http://testserver"),
-            (b"cookie", ("pickplot_picker=" + token).encode()),
+            (b"cookie", (cookie + "=" + token).encode()),
         ],
         "server": ("testserver", 80),
         "subprotocols": [],

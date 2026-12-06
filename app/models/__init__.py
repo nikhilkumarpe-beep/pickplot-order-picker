@@ -12,6 +12,7 @@ from app.models.operations import (
     PickGroup,
     Task,
 )
+from app.models.supervisor import PickWave
 
 __all__ = [
     "SKU",
@@ -24,6 +25,7 @@ __all__ = [
     "OrderLine",
     "PickGroup",
     "PickOutcome",
+    "PickWave",
     "Role",
     "SyncReceipt",
     "Task",

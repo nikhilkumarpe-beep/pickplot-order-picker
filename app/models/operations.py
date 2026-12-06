@@ -8,6 +8,7 @@ from sqlalchemy import (
     Index,
     String,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -57,11 +58,14 @@ class Order(TenantOwned, Base):
             ["tenant_id", "warehouse_id"], ["warehouses.tenant_id", "warehouses.id"]
         ),
         CheckConstraint("status IN ('open','completed','cancelled')", name="status"),
+        CheckConstraint("priority BETWEEN 0 AND 100", name="priority"),
     )
 
     warehouse_id: Mapped[UUID]
     external_ref: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(20), server_default="open")
+    priority: Mapped[int] = mapped_column(server_default="0")
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OrderLine(TenantOwned, Base):
@@ -89,6 +93,10 @@ class PickGroup(TenantOwned, Base):
         ForeignKeyConstraint(
             ["tenant_id", "warehouse_id"], ["warehouses.tenant_id", "warehouses.id"]
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "warehouse_id", "wave_id"],
+            ["pick_waves.tenant_id", "pick_waves.warehouse_id", "pick_waves.id"],
+        ),
         CheckConstraint("strategy IN ('discrete','batch')", name="strategy"),
         CheckConstraint("task_count > 0", name="positive_task_count"),
         Index(
@@ -106,6 +114,8 @@ class PickGroup(TenantOwned, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    on_hold: Mapped[bool] = mapped_column(server_default=false())
+    wave_id: Mapped[UUID | None]
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

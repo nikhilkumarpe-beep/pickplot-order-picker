@@ -29,7 +29,7 @@ from app.services.errors import (
     Unauthorized,
 )
 from app.services.execution import ExecutionService
-from app.services.picker_events import publish_change
+from app.services.picker_events import publish_change, publish_warehouse
 from app.services.routing import RoutingService
 from app.services.sync import reconcile
 
@@ -208,6 +208,9 @@ async def claim(
     background.add_task(
         publish_change, request.app.state.redis, user.tenant_id, user.id
     )
+    background.add_task(
+        publish_warehouse, request.app.state.redis, user.tenant_id, warehouse_id
+    )
     return await screen(request, session, user, warehouse_id, message)
 
 
@@ -244,6 +247,9 @@ async def confirm(
     background.add_task(
         publish_change, request.app.state.redis, user.tenant_id, user.id
     )
+    background.add_task(
+        publish_warehouse, request.app.state.redis, user.tenant_id, warehouse_id
+    )
     return await screen(
         request,
         session,
@@ -276,6 +282,12 @@ async def sync(
     if fresh and result.status == "applied":
         background.add_task(
             publish_change, request.app.state.redis, user.tenant_id, user.id
+        )
+        background.add_task(
+            publish_warehouse,
+            request.app.state.redis,
+            user.tenant_id,
+            event.warehouse_id,
         )
     return JSONResponse(
         result.model_dump(mode="json"), headers={"Cache-Control": "no-store, private"}

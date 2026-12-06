@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,6 +106,8 @@ class PickingRepository:
                 tenant_id=self.tenant_id,
                 warehouse_id=self.warehouse_id,
                 external_ref=incoming.external_ref,
+                priority=incoming.priority,
+                due_at=incoming.due_at,
             )
             .on_conflict_do_nothing(index_elements=["tenant_id", "external_ref"])
             .returning(Order)
@@ -126,7 +128,9 @@ class PickingRepository:
             )
         )
 
-    def add_group(self, group_id: UUID, strategy: str, task_count: int) -> None:
+    def add_group(
+        self, group_id: UUID, strategy: str, task_count: int, on_hold: bool = False
+    ) -> None:
         self.session.add(
             PickGroup(
                 id=group_id,
@@ -134,6 +138,7 @@ class PickingRepository:
                 warehouse_id=self.warehouse_id,
                 strategy=strategy,
                 task_count=task_count,
+                on_hold=on_hold,
             )
         )
 
@@ -152,14 +157,40 @@ class PickingRepository:
         )
 
     async def next_group(self) -> PickGroup | None:
+        priority = (
+            select(func.max(Order.priority))
+            .select_from(Task)
+            .join(
+                OrderLine,
+                (OrderLine.tenant_id == Task.tenant_id)
+                & (OrderLine.warehouse_id == Task.warehouse_id)
+                & (OrderLine.id == Task.order_line_id),
+            )
+            .join(
+                Order,
+                (Order.tenant_id == OrderLine.tenant_id)
+                & (Order.warehouse_id == OrderLine.warehouse_id)
+                & (Order.id == OrderLine.order_id),
+            )
+            .where(
+                Task.tenant_id == PickGroup.tenant_id,
+                Task.warehouse_id == PickGroup.warehouse_id,
+                Task.pick_group_id == PickGroup.id,
+            )
+            .correlate(PickGroup)
+            .scalar_subquery()
+        )
         query = (
             select(PickGroup)
             .where(
                 PickGroup.tenant_id == self.tenant_id,
                 PickGroup.warehouse_id == self.warehouse_id,
                 PickGroup.claimed_at.is_(None),
+                PickGroup.on_hold.is_(False),
             )
-            .order_by(PickGroup.created_at, PickGroup.id)
+            .order_by(
+                func.coalesce(priority, 0).desc(), PickGroup.created_at, PickGroup.id
+            )
             .limit(1)
             .with_for_update(skip_locked=True)
         )

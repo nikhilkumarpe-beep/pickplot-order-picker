@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
+    Index,
     String,
     UniqueConstraint,
     func,
@@ -27,6 +28,10 @@ class PickOutcome(TenantOwned, Base):
             ["tenant_id", "worker_id"], ["workers.tenant_id", "workers.id"]
         ),
         ForeignKeyConstraint(["tenant_id", "sku_id"], ["skus.tenant_id", "skus.id"]),
+        Index("ix_pick_outcomes_activity", "tenant_id", "warehouse_id", "created_at"),
+        ForeignKeyConstraint(
+            ["tenant_id", "reviewed_by"], ["workers.tenant_id", "workers.id"]
+        ),
         CheckConstraint("mode IN ('complete','short','substitute')", name="mode"),
         CheckConstraint("quantity >= 0", name="nonnegative_quantity"),
     )
@@ -38,6 +43,8 @@ class PickOutcome(TenantOwned, Base):
     quantity: Mapped[int]
     mode: Mapped[str] = mapped_column(String(16))
     reason: Mapped[str | None] = mapped_column(String(240))
+    reviewed_by: Mapped[UUID | None]
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

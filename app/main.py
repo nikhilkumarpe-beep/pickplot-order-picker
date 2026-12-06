@@ -21,6 +21,7 @@ from app.api.picker_web import router as picker_web_router
 from app.api.picking import router as picking_router
 from app.api.routes import router
 from app.api.routing import router as routing_router
+from app.api.supervisor import router as supervisor_router
 from app.db import database_url
 from app.models import Tenant
 from app.services.errors import (
@@ -74,6 +75,7 @@ app.include_router(picking_router)
 app.include_router(picker_web_router)
 app.include_router(picker_realtime_router)
 app.include_router(routing_router)
+app.include_router(supervisor_router)
 app.mount(
     "/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static"
 )

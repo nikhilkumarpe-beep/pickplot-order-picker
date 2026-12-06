@@ -29,7 +29,11 @@ class Allocation:
 
 def warehouse_configuration(warehouse: Warehouse) -> PickingConfiguration:
     try:
-        config: dict[str, object] = {"strategy": warehouse.picking_strategy}
+        config: dict[str, object] = {
+            "strategy": warehouse.picking_strategy,
+            "manual_release": warehouse.rules.get("manual_release", False),
+            "sla_risk_minutes": warehouse.rules.get("sla_risk_minutes", 60),
+        }
         if warehouse.picking_strategy == "batch":
             config["max_orders_per_batch"] = warehouse.rules.get("max_orders_per_batch")
             config["cart_capacity_units"] = warehouse.rules.get("cart_capacity_units")
@@ -99,7 +103,9 @@ class PickingService:
         warehouse = await self.warehouse()
         checksum = sha256(
             json.dumps(
-                payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+                payload.model_dump(mode="json", exclude_defaults=True),
+                sort_keys=True,
+                separators=(",", ":"),
             ).encode()
         ).hexdigest()
         receipt, created = await self.repository.start_receipt(key, checksum)
@@ -158,7 +164,10 @@ class PickingService:
                 part for order in orders for part in allocated[order.external_ref]
             ]
             self.repository.add_group(
-                group_id, configuration.strategy, len(allocations)
+                group_id,
+                configuration.strategy,
+                len(allocations),
+                configuration.manual_release,
             )
             for part in allocations:
                 self.repository.add_task(

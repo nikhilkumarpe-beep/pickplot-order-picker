@@ -1,7 +1,14 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 Token = Annotated[
     str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._:/-]{1,64}$")
@@ -20,6 +27,8 @@ class IncomingLine(PickingModel):
 
 class IncomingOrder(PickingModel):
     external_ref: Token
+    due_at: AwareDatetime | None = None
+    priority: int = Field(default=0, strict=True, ge=0, le=100)
     lines: list[IncomingLine] = Field(min_length=1, max_length=500)
 
 
@@ -37,6 +46,8 @@ class IncomingOrders(PickingModel):
 
 class PickingConfiguration(PickingModel):
     strategy: StrategyName
+    manual_release: bool = False
+    sla_risk_minutes: int = Field(default=60, strict=True, ge=1, le=1440)
     max_orders_per_batch: int | None = Field(default=None, strict=True, ge=1, le=200)
     cart_capacity_units: int | None = Field(default=None, strict=True, ge=1)
 
