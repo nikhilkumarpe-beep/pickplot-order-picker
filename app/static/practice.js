@@ -5,9 +5,40 @@ const pack = document.getElementById("pack");
 const save = document.getElementById("save");
 const quantity = document.getElementById("quantity-progress");
 const feedback = document.getElementById("item-feedback");
+const route = document.getElementById("walking-route");
+const routeDot = document.getElementById("walking-dot");
+const routeFeedback = document.getElementById("route-feedback");
 let packed = 0;
+let routeFrame;
+
+function placeRouteDot(fraction, length) {
+    const point = route.getPointAtLength(fraction * length);
+    routeDot.setAttribute("cx", point.x);
+    routeDot.setAttribute("cy", point.y);
+}
+
+document.getElementById("show-route").addEventListener("click", () => {
+    cancelAnimationFrame(routeFrame);
+    routeFeedback.textContent = "From the entrance, walk right and then turn left into the packing area.";
+    const length = route.getTotalLength();
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    placeRouteDot(reducedMotion ? 1 : 0, length);
+    routeDot.removeAttribute("hidden");
+    if (reducedMotion) return;
+
+    const start = performance.now();
+    const draw = (time) => {
+        const progress = Math.max(0, Math.min((time - start) / 1800, 1));
+        placeRouteDot(progress, length);
+        if (progress < 1) routeFrame = requestAnimationFrame(draw);
+    };
+    routeFrame = requestAnimationFrame(draw);
+});
 
 function showStep(step) {
+    cancelAnimationFrame(routeFrame);
+    routeDot.setAttribute("hidden", "");
+    routeFeedback.textContent = "";
     for (const [index, panel] of panels.entries()) panel.hidden = index !== step;
     for (const [index, label] of steps.entries()) {
         if (index === step) label.setAttribute("aria-current", "step");
