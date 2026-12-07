@@ -29,14 +29,19 @@
       <svg class="practice-map" viewBox="0 0 360 206" role="img" aria-label="Ground floor route from the entrance to shelf C-A-01 in the packing area">
         <rect x="102" y="30" width="118" height="72" rx="9" class="floor-area"/>
         <path d="M45 159 H343" class="floor-aisle"/>
-        <path d="M45 159 H150 V80" class="floor-route"/>
+        <path id="walking-route" d="M45 159 H150 V80" class="floor-route"/>
         <circle cx="45" cy="159" r="7" class="floor-start"/>
         <circle cx="150" cy="80" r="8" class="floor-shelf"/>
+        <circle id="walking-dot" r="5" class="walking-dot" hidden/>
         <text x="30" y="186">Entrance</text>
         <text x="116" y="55">Packing area</text>
       </svg>
       <p><strong>Ground floor</strong> · The shelf label reads <strong>C-A-01</strong>.</p>
-      <button type="button" data-next="1">Scan shelf C-A-01</button>
+      <div class="actions">
+        <button type="button" id="show-route" class="secondary">Show me the way</button>
+        <button type="button" data-next="1">Scan shelf C-A-01</button>
+      </div>
+      <p id="route-feedback" class="feedback" role="status"></p>
     </section>
 
     <section class="card" data-step="1" aria-labelledby="item-title" hidden>

@@ -47,3 +47,7 @@ a { color: var(--purple); font-weight: 700; }
 .floor-route { fill:none; stroke:#5133ab; stroke-width:6; stroke-linecap:round; stroke-linejoin:round; }
 .floor-start { fill:#00785e; stroke:#fff; stroke-width:2; }
 .floor-shelf { fill:#ffb274; stroke:#4c2a09; stroke-width:2; }
+
+button.secondary { background: #eee9fc; color: #352375; }
+button.secondary:hover { background: #e1d7fa; }
+.walking-dot { fill: white; stroke: #48329b; stroke-width: 2; }
