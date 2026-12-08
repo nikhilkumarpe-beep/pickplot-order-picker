@@ -7,6 +7,7 @@
     const status = (text) => { id("sync-status").textContent = text; };
     let snapshot, offlinePick, socket, sending = false, refreshing = false, storageReady = false;
     let retry = 1000, refreshAgain = false, liveUpdatePending = false, capturing = false;
+    let editVersion = 0;
 
     const opened = new Promise((resolve, reject) => {
         const request = indexedDB.open("pickplot-picker", 1);
@@ -76,10 +77,18 @@
         if (offlinePick.options.length) mode.add(new Option("Use an approved replacement", "substitute"));
     }
 
+    function hasPickEntry() {
+        const form = id("record-pick");
+        if (!form) return false;
+        return [...form.querySelectorAll("input:not([type=hidden]), select")]
+            .some((input) => input.matches("select") ? input.selectedIndex > 0 : input.value || input.validity.badInput);
+    }
+
     async function refresh() {
-        if (!owner || !navigator.onLine) return;
+        if (!owner || !navigator.onLine || hasPickEntry()) return;
         if (refreshing) { refreshAgain = true; return; }
         refreshing = true;
+        const requestedAt = editVersion;
         const work = id("work"), url = new URL("/picker", location.origin);
         if (work?.dataset.warehouse) url.searchParams.set("warehouse", work.dataset.warehouse);
         try {
@@ -87,7 +96,7 @@
             if (response.status === 401) { location.assign(url); return; }
             if (!response.ok) throw Error("Assignment refresh failed.");
             const markup = await response.text();
-            if (id("work") !== work) return;
+            if (id("work") !== work || editVersion !== requestedAt) return;
             if (window.htmx) window.htmx.swap(work, markup, { swapStyle: "outerHTML" });
             else {
                 const replacement = new DOMParser().parseFromString(markup, "text/html").getElementById("work");
@@ -207,10 +216,13 @@
         }
     }, true);
 
+    function notePickEdit(event) {
+        if (event.target.form?.id === "record-pick") editVersion++;
+    }
+
     function updateWork() {
-        const typing = [...(id("record-pick")?.querySelectorAll("input:not([type=hidden])") || [])].some((input) => input.value);
         if (sending) liveUpdatePending = true;
-        else if (typing) status("This pick changed. Finish your entry or reload to see the update.");
+        else if (hasPickEntry()) status("This pick changed. Finish your entry or reload to see the update.");
         else void refresh().catch(reportError);
     }
 
@@ -232,6 +244,9 @@
     }
 
     if (owner) {
+        document.addEventListener("focusin", notePickEdit);
+        document.addEventListener("input", notePickEdit);
+        document.addEventListener("change", notePickEdit);
         id("sync-now").onclick = drain;
         document.body.addEventListener("htmx:afterSwap", () => { void remember().catch(reportError); });
         window.addEventListener("online", () => { void drain(); connect(); });

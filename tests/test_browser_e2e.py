@@ -118,9 +118,24 @@ def test_picker_and_supervisor_end_to_end() -> None:
             picker.get_by_role("button", name="Record pick").click()
             paused = "Your scans are still on this device. Try sending them again."
             expect(picker.get_by_text(paused)).to_be_visible()
-            second_picker_tab.goto(url + "/picker")
+            refresh_url = url + "/picker?warehouse=*"
+            pending_refresh: list[Route] = []
+            second_picker_tab.route(
+                refresh_url, lambda route: pending_refresh.append(route)
+            )
+            with second_picker_tab.expect_request(refresh_url):
+                second_picker_tab.goto(url + "/picker")
             expect(second_picker_tab.get_by_text(paused)).to_be_visible()
-            second_picker_tab.get_by_label("Location code").fill("C-A-01")
+            second_shelf = second_picker_tab.get_by_label("Location code")
+            second_shelf.fill("C-A-01")
+            with second_picker_tab.expect_response(refresh_url):
+                pending_refresh.pop().continue_()
+            second_picker_tab.wait_for_function(
+                """() => performance.getEntriesByType("resource").some(
+                    (entry) => entry.name.includes("/picker?warehouse=") && entry.responseEnd > 0
+                )"""
+            )
+            expect(second_shelf).to_have_value("C-A-01")
             second_picker_tab.get_by_label("Item code").fill("USB-C")
             second_picker_tab.get_by_label("Quantity picked").fill("3")
             second_picker_tab.get_by_role("button", name="Record pick").click()
