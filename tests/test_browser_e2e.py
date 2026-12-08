@@ -24,7 +24,9 @@ def test_picker_and_supervisor_end_to_end() -> None:
     vendor = os.getenv("PICKPLOT_E2E_VENDOR")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chromium)
-        picker = browser.new_page(viewport={"width": 420, "height": 760})
+        picker_context = browser.new_context(viewport={"width": 420, "height": 760})
+        picker = picker_context.new_page()
+        second_picker_tab = picker_context.new_page()
         supervisor = browser.new_page(viewport={"width": 1150, "height": 770})
         if vendor:
             modules = {
@@ -32,7 +34,7 @@ def test_picker_and_supervisor_end_to_end() -> None:
                 "chart.js@4.5.1/dist/chart.umd.min.js": "chart.js/dist/chart.umd.min.js",
                 "@zxing/browser@0.1.5/umd/zxing-browser.min.js": "@zxing/browser/umd/zxing-browser.min.js",
             }
-            for page in (picker, supervisor):
+            for page in (picker, second_picker_tab, supervisor):
                 for remote, file in modules.items():
                     page.route(
                         "https://cdn.jsdelivr.net/npm/" + remote,
@@ -63,8 +65,26 @@ def test_picker_and_supervisor_end_to_end() -> None:
             supervisor.get_by_label("Password").fill(password)
             supervisor.get_by_role("button", name="Sign in").click()
             expect(supervisor.get_by_text("Live", exact=True)).to_be_visible()
-            picker.get_by_label("Location code").fill("C-A-01")
-            picker.get_by_label("Item code").fill("USB-C")
+            shelf = picker.get_by_label("Location code")
+            item = picker.get_by_label("Item code")
+            shelf.fill("WRONG-SHELF")
+            expect(
+                picker.get_by_text("Check the shelf label. Expected C-A-01.")
+            ).to_be_visible()
+            shelf.press("Enter")
+            expect(shelf).to_be_focused()
+            shelf.fill("C-A-01")
+            expect(picker.get_by_text("Shelf matched")).to_be_visible()
+            shelf.press("Enter")
+            expect(item).to_be_focused()
+            item.fill("WRONG-ITEM")
+            expect(
+                picker.get_by_text("Check the item label. Expected USB-C.")
+            ).to_be_visible()
+            picker.get_by_role("button", name="Record pick").click()
+            expect(item).to_be_focused()
+            item.fill("USB-C")
+            expect(picker.get_by_text("Item matched")).to_be_visible()
             picker.get_by_role("button", name="Pick one more").click(click_count=3)
             expect(picker.get_by_label("Quantity picked")).to_have_value("3")
             picker.get_by_role("button", name="Pick one more").click()
@@ -74,7 +94,18 @@ def test_picker_and_supervisor_end_to_end() -> None:
             picker.get_by_role("button", name="Pick one more").click()
             missing = picker.get_by_text("Missing items or using a replacement?")
             missing.click()
-            expect(picker.get_by_label("How did the pick go?")).to_be_visible()
+            mode = picker.get_by_label("How did the pick go?")
+            mode.select_option("short")
+            expect(
+                picker.get_by_text("Enter a whole number from 0 to 2.")
+            ).to_be_visible()
+            picker.get_by_role("button", name="Pick one fewer").click()
+            expect(picker.get_by_text("1 missing", exact=True)).to_be_visible()
+            expect(picker.get_by_label("Reason")).to_have_js_property("required", True)
+            mode.select_option("complete")
+            expect(picker.get_by_label("Reason")).to_have_js_property("required", False)
+            picker.get_by_role("button", name="Pick one more").click()
+            expect(picker.get_by_text("Quantity matched")).to_be_visible()
             missing.click()
             supervisor.get_by_label("Find an order").fill("no-such-order")
             expect(
@@ -82,7 +113,24 @@ def test_picker_and_supervisor_end_to_end() -> None:
             ).to_be_visible()
             supervisor.get_by_role("button", name="Clear filters").click()
             expect(supervisor.get_by_text("Showing 1 of 1 orders.")).to_be_visible()
+            sync_url = url + "/picker/sync"
+            picker_context.route(sync_url, lambda route: route.fulfill(status=503))
             picker.get_by_role("button", name="Record pick").click()
+            paused = "Your scans are still on this device. Try sending them again."
+            expect(picker.get_by_text(paused)).to_be_visible()
+            second_picker_tab.goto(url + "/picker")
+            expect(second_picker_tab.get_by_text(paused)).to_be_visible()
+            second_picker_tab.get_by_label("Location code").fill("C-A-01")
+            second_picker_tab.get_by_label("Item code").fill("USB-C")
+            second_picker_tab.get_by_label("Quantity picked").fill("3")
+            second_picker_tab.get_by_role("button", name="Record pick").click()
+            expect(
+                second_picker_tab.get_by_text("This pick is already queued.")
+            ).to_be_visible()
+            second_picker_tab.close()
+
+            picker_context.unroute(sync_url)
+            picker.get_by_role("button", name="Send saved scans").click()
             expect(
                 picker.get_by_role("heading", name="No assigned picks")
             ).to_be_visible()

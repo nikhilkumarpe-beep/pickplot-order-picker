@@ -6,7 +6,7 @@
     const owner = panel?.dataset.owner;
     const status = (text) => { id("sync-status").textContent = text; };
     let snapshot, offlinePick, socket, sending = false, refreshing = false, storageReady = false;
-    let retry = 1000, refreshAgain = false, liveUpdatePending = false;
+    let retry = 1000, refreshAgain = false, liveUpdatePending = false, capturing = false;
 
     const opened = new Promise((resolve, reject) => {
         const request = indexedDB.open("pickplot-picker", 1);
@@ -141,7 +141,25 @@
         }
     }
 
+    function matchesPending(row, candidate) {
+        return !row.conflict && row.owner === candidate.owner
+            && row.warehouse_id === candidate.warehouse_id && row.task_id === candidate.task_id;
+    }
+
+    async function enqueue(candidate) {
+        // Keep the check and insert in one transaction so other tabs see the same queue.
+        const rows = await events((data) => {
+            const read = data.getAll();
+            read.addEventListener("success", () => {
+                if (!read.result.some((row) => matchesPending(row, candidate))) data.add(candidate);
+            });
+            return read;
+        });
+        return !rows.some((row) => matchesPending(row, candidate));
+    }
+
     async function capture(form) {
+        const data = new FormData(form);
         if (owner) await remember();
         if (!snapshot || snapshot.expires < Date.now()) {
             status("The saved assignment expired. Reconnect before recording a pick.");
@@ -150,20 +168,18 @@
         const stored = snapshot, draft = owner
             ? stored.drafts.find((item) => item.task === form.dataset.task) : offlinePick;
         if (!draft) return;
-        const pending = await queueView();
-        if (pending.some((event) => event.task_id === draft.task)) {
-            status("This pick is already queued. Wait for server confirmation.");
-            return;
-        }
-        const data = new FormData(form);
         const scan = Object.fromEntries(["location", "item", "mode", "reason"].map((key) => [key, data.get(key)]));
         scan.quantity = Number(data.get("quantity"));
         if (data.get("lot")) scan.lot = data.get("lot");
         if (data.get("counted")) scan.counted = Number(data.get("counted"));
-        await events((rows) => rows.add({
+        const queued = await enqueue({
             owner: stored.owner, event_id: crypto.randomUUID(), warehouse_id: stored.warehouse,
             task_id: draft.task, scan, created: Date.now(),
-        }));
+        });
+        if (!queued) {
+            status("This pick is already queued. Wait for server confirmation.");
+            return;
+        }
         form.reset();
         if (owner) {
             await queueView();
@@ -177,7 +193,14 @@
         if (form.id === "record-pick" && storageReady) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            void capture(form).catch(reportError);
+            if (capturing) return;
+            capturing = true;
+            const button = form.querySelector("button[type=submit]");
+            if (button) button.disabled = true;
+            void capture(form).catch(reportError).finally(() => {
+                capturing = false;
+                if (button) button.disabled = false;
+            });
         } else if (form.id === "picker-logout" && storageReady) {
             event.preventDefault();
             void state((rows) => rows.delete("active")).then(() => form.submit()).catch(reportError);
