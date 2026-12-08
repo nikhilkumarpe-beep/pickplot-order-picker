@@ -24,8 +24,9 @@ function scanValue(value, target) {
         return;
     }
     input.value = value;
-    element(input.dataset.next)?.focus();
-    status.textContent = "Barcode entered. Check the quantity before recording the pick.";
+    status.textContent = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    advanceScan(input);
     stopCamera();
 }
 
@@ -104,6 +105,73 @@ element("theme").onclick = () => {
     try { localStorage.setItem("pickplot-theme", preference); } catch {}
 };
 
+function advanceScan(input) {
+    if (input.reportValidity()) element(input.dataset.next)?.focus();
+    else input.focus();
+}
+
+function showCheck(input, hint, idle, passed, mismatch, hasValue, matches) {
+    const message = !hasValue ? idle : matches ? passed : mismatch;
+    if (hint.textContent !== message) hint.textContent = message;
+    hint.dataset.check = !hasValue ? "" : matches ? "matched" : "mismatch";
+    input.setCustomValidity(hasValue && !matches ? mismatch : "");
+    if (hasValue && !matches) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+}
+
+function checkPick(form) {
+    const location = form.elements.namedItem("location");
+    const item = form.elements.namedItem("item");
+    const quantity = form.elements.namedItem("quantity");
+    const mode = form.elements.namedItem("mode");
+    const reason = form.elements.namedItem("reason");
+    const replacements = JSON.parse(form.dataset.replacements);
+    const substitute = mode.value === "substitute";
+    const short = mode.value === "short";
+    const shelf = location.dataset.expected;
+    const sku = item.dataset.expected;
+    showCheck(location, element("expected-shelf"), "This code is printed on the shelf label: " + shelf,
+        "Shelf matched", "Check the shelf label. Expected " + shelf + ".",
+        Boolean(location.value), location.value.trim() === shelf);
+    showCheck(item, element("expected-item"),
+        substitute ? "Approved replacements: " + replacements.join(", ") : "Look for " + sku,
+        substitute ? "Approved replacement matched" : "Item matched",
+        substitute ? "Scan an approved replacement: " + replacements.join(", ") : "Check the item label. Expected " + sku + ".",
+        Boolean(item.value), substitute ? replacements.includes(item.value.trim()) : item.value.trim() === sku);
+
+    const assigned = Number(quantity.max);
+    const units = quantity.valueAsNumber;
+    showCheck(quantity, element("expected-quantity"),
+        short ? "Enter how many you found, including zero." : "Enter " + assigned + " units.",
+        short ? (assigned - units) + " missing" : "Quantity matched",
+        short ? "Enter a whole number from 0 to " + (assigned - 1) + "." : "Enter exactly " + assigned + " units, or report missing items below.",
+        Boolean(quantity.value) || quantity.validity.badInput,
+        Number.isInteger(units) && (short ? units >= 0 && units < assigned : units === assigned));
+
+    reason.required = short || substitute;
+    reason.setCustomValidity(reason.required && reason.value && !reason.value.trim() ? "Enter a reason." : "");
+}
+
+function checkActivePick() {
+    const form = element("record-pick");
+    if (form) checkPick(form);
+}
+
+document.addEventListener("input", (event) => {
+    if (event.target.form?.id === "record-pick") checkPick(event.target.form);
+});
+document.addEventListener("change", (event) => {
+    if (event.target.id === "pick-mode") checkPick(event.target.form);
+});
+document.addEventListener("reset", (event) => {
+    if (event.target.id === "record-pick") queueMicrotask(() => checkPick(event.target));
+});
+document.addEventListener("invalid", (event) => {
+    const options = event.target.closest(".pick-options");
+    if (options) options.open = true;
+}, true);
+checkActivePick();
+
 element("stop-camera").onclick = stopCamera;
 document.addEventListener("click", (event) => {
     const button = event.target.closest("[data-camera-target]");
@@ -118,12 +186,13 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.matches("[data-scan-input]") && !event.isComposing) {
         event.preventDefault();
-        element(event.target.dataset.next)?.focus();
+        advanceScan(event.target);
     }
 });
 document.body.addEventListener("htmx:beforeSwap", stopCamera);
 document.body.addEventListener("htmx:afterSwap", () => {
     status.textContent = "";
+    checkActivePick();
     const alert = document.querySelector("#work [role=alert]");
     if (alert) {
         alert.tabIndex = -1;

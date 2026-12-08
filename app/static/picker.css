@@ -110,3 +110,8 @@ form h2 { margin:.05rem 0 .35rem; }
 .map-area[data-kind="blocked"] { fill:light-dark(#f8d9d9,#5d3035); }
 .map-aisle { stroke:light-dark(#b9aed9,#645882);stroke-width:4;stroke-linecap:round; }
 .map .route-line { stroke-width:4; }
+
+.pick-hint { display:block;color:var(--muted); }
+#record-pick [data-check="matched"] { color:var(--ok);font-weight:650; }
+#record-pick [data-check="mismatch"] { color:var(--error);font-weight:650; }
+#record-pick input[aria-invalid="true"] { border-color:var(--error); }
