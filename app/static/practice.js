@@ -2,6 +2,7 @@
 const panels = [...document.querySelectorAll("[data-step]")];
 const steps = [...document.querySelectorAll(".steps li")];
 const pack = document.getElementById("pack");
+const undo = document.getElementById("undo-pack");
 const save = document.getElementById("save");
 const quantity = document.getElementById("quantity-progress");
 const feedback = document.getElementById("item-feedback");
@@ -53,9 +54,7 @@ for (const button of document.querySelectorAll("[data-next]")) {
         if (step === 3 && packed !== 3) return;
         if (step === 0) {
             packed = 0;
-            pack.disabled = false;
-            save.disabled = true;
-            quantity.textContent = "0 of 3 packed";
+            updatePacking();
             feedback.textContent = "";
         }
         showStep(step);
@@ -66,14 +65,23 @@ document.querySelector("[data-wrong]").addEventListener("click", () => {
     feedback.textContent = "This order needs USB-C. Try that label.";
 });
 
+function updatePacking() {
+    quantity.textContent = packed + " of 3 packed";
+    pack.disabled = packed === 3;
+    undo.disabled = packed === 0;
+    save.disabled = packed !== 3;
+}
+
 pack.addEventListener("click", () => {
     packed += 1;
-    quantity.textContent = packed + " of 3 packed";
-    if (packed === 3) {
-        pack.disabled = true;
-        save.disabled = false;
-        save.focus();
-    }
+    updatePacking();
+    if (!save.disabled) save.focus();
+});
+
+undo.addEventListener("click", () => {
+    packed -= 1;
+    updatePacking();
+    if (undo.disabled) pack.focus();
 });
 
 if (location.pathname === "/static/practice.html" && location.protocol !== "file:") {
