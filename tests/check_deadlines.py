@@ -2,7 +2,7 @@
 
 import csv
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from jinja2 import Template
@@ -14,9 +14,9 @@ def main() -> None:
     html = (root / "app/templates/supervisor/panel.html").read_text()
     start = html.index('<form class="order-filters"')
     fragment = html[start : html.index("</table>", start) + 8]
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     orders = [
-        (dict(external_ref=ref, due_at=due, priority=10, id=i), state)
+        ({"external_ref": ref, "due_at": due, "priority": 10, "id": i}, state)
         for i, (ref, due, state) in enumerate(
             [
                 ('=1,"x"', now, "queued"),
@@ -27,7 +27,8 @@ def main() -> None:
         )
     ]
     panel = Template(fragment, autoescape=True).render(
-        data=dict(now=now, cutoff=now + timedelta(minutes=10), orders=orders), base=""
+        data={"now": now, "cutoff": now + timedelta(minutes=10), "orders": orders},
+        base="",
     )
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
