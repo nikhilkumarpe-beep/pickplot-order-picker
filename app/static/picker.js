@@ -2,12 +2,14 @@
 const element = (id) => document.getElementById(id);
 const video = element("scanner-video");
 const status = element("scan-status");
+const cameraPrompt = "Point the camera at the barcode.";
 let run = 0;
 let controls;
 let stream;
 
 function stopCamera() {
     run++;
+    if (status.textContent === cameraPrompt) status.textContent = "";
     controls?.stop();
     controls = undefined;
     stream?.getTracks().forEach((track) => track.stop());
@@ -60,7 +62,7 @@ async function camera(target) {
         return;
     }
     element("camera-panel").hidden = false;
-    status.textContent = "Point the camera at the barcode.";
+    status.textContent = cameraPrompt;
     try {
         const source = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } } });
         if (attempt !== run) {
@@ -71,8 +73,10 @@ async function camera(target) {
         try {
             if (await nativeScan(target, attempt)) return;
         } catch {
-            if (attempt !== run) return;
+            // Fall back to ZXing if the native decoder failed.
         }
+        // A cancelled scan may have been replaced while native detection was pending.
+        if (attempt !== run) return;
         if (!window.ZXingBrowser) throw new Error("Camera decoder unavailable.");
         const reader = new window.ZXingBrowser.BrowserMultiFormatReader();
         const scanner = await reader.decodeFromStream(stream, video, (result) => {
