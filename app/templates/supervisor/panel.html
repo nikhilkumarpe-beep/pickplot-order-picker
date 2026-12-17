@@ -40,12 +40,22 @@
         <option value="">All orders</option><option value="queued">Waiting</option>
         <option value="in progress">Being picked</option><option value="completed">Done</option><option value="cancelled">Cancelled</option>
       </select></label>
+      <label>Deadline<select name="deadline">
+        <option value="">All deadlines</option>
+        <option value="risk">Due soon or late</option>
+        <option value="late">Overdue only</option>
+        <option value="missing">Open without a deadline</option>
+      </select></label>
+      <button class="secondary" type="button" id="export-orders">Export matches</button>
       <button class="secondary" type="reset">Clear filters</button>
     </form>
     <p id="order-matches" class="muted" role="status" hidden></p>
     <div class="scroll"><table><thead><tr><th>Order</th><th>Status</th><th>Due (UTC)</th><th>Priority</th><th>Action</th></tr></thead><tbody>
       {% for order, state in data.orders %}
-      <tr data-order-ref="{{ order.external_ref }}" data-order-state="{{ state }}"><td>{{ order.external_ref }}</td><td>
+      {% set open_order = state in ('queued', 'in progress') %}
+      {% set late = open_order and order.due_at and order.due_at <= data.now %}
+      {% set risk = open_order and order.due_at and order.due_at <= data.cutoff %}
+      <tr data-deadline="{{ 'late' if late else 'risk' if risk else 'missing' if open_order and not order.due_at else '' }}" data-order-ref="{{ order.external_ref }}" data-order-state="{{ state }}"><td>{{ order.external_ref }}</td><td>
         <span class="status-pill" data-state="{{ state }}">{{ {'queued':'Waiting','in progress':'Being picked','completed':'Done','cancelled':'Cancelled'}.get(state, state) }}</span></td><td>
       {% if order.due_at %}
         <time datetime="{{ order.due_at.isoformat() }}">{{ order.due_at.strftime('%d %b %H:%M') }}</time>

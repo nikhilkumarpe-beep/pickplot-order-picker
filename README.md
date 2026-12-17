@@ -93,3 +93,7 @@ GitHub Actions runs linting, strict typing, dependency audit, PostgreSQL and Red
 - Redis sets per-peer budgets of 15 sign-in attempts, 600 writes, 1,200 reads and 60 WebSocket handshakes per minute. The application uses the server-provided peer address. Configure the ASGI server to trust forwarded addresses only from your reverse proxy.
 - Structured JSON request logs include generated request IDs, route templates, status and latency. Prometheus metrics use bounded labels. `/metrics` is loopback-only by default. For a separate scraper, configure `PICKPLOT_METRICS_TOKEN` and use its bearer token.
 - Security coverage includes tenant isolation, role checks, cookie and origin checks, and OWASP-aligned response-header assertions. Use HTTPS and set `PICKPLOT_ORIGIN` for proxied TLS. See the [OWASP Secure Headers Project](https://owasp.org/projects/secure-headers-project).
+
+### Supervisor handover
+
+On the supervisor dashboard, combine the order search and status with **Deadline** to isolate open orders due soon, overdue, or missing a due date. **Export matches** downloads only matching rows currently loaded in the panel as CSV. Deadline flags reflect the last dashboard refresh. With Playwright and Chromium installed, run `python tests/check_deadlines.py` for an isolated panel check.

@@ -5,7 +5,7 @@
     const feedback = document.getElementById("feedback");
     const connection = document.getElementById("live-state");
     let chart, pending = false, retry = 1000, timer;
-    let query = "", stateFilter = "";
+    let query = "", stateFilter = "", deadline = "";
 
     function filterOrders() {
         const form = document.getElementById("order-filters");
@@ -16,10 +16,13 @@
         let shown = 0;
         for (const row of rows) {
             row.hidden = !row.dataset.orderRef.toLowerCase().includes(needle)
-                || Boolean(stateFilter && stateFilter !== row.dataset.orderState);
+                || Boolean(stateFilter && stateFilter !== row.dataset.orderState)
+                || Boolean(deadline && row.dataset.deadline !== deadline
+                    && !(deadline === "risk" && row.dataset.deadline === "late"));
             if (!row.hidden) shown++;
         }
         const summary = document.getElementById("order-matches");
+        form.querySelector("#export-orders").disabled = shown === 0;
         summary.hidden = false;
         summary.textContent = shown ? "Showing " + shown + " of " + rows.length + " orders." : "No orders match those filters.";
     }
@@ -29,6 +32,7 @@
         if (!form) return;
         form.elements.query.value = query;
         form.elements.status.value = stateFilter;
+        form.elements.deadline.value = deadline;
         filterOrders();
     }
 
@@ -37,6 +41,7 @@
         if (!form) return;
         query = form.elements.query.value;
         stateFilter = form.elements.status.value;
+        deadline = form.elements.deadline.value;
         filterOrders();
     });
     source.addEventListener("submit", (event) => {
@@ -44,8 +49,29 @@
     });
     source.addEventListener("reset", (event) => {
         if (event.target.id !== "order-filters") return;
-        query = stateFilter = "";
+        query = stateFilter = deadline = "";
         setTimeout(restoreFilters);
+    });
+
+    source.addEventListener("click", (event) => {
+        if (event.target.id !== "export-orders") return;
+        const csv = [["Order", "Status", "Due", "Priority", "Deadline flag"]];
+        for (const row of source.querySelectorAll("[data-order-ref]:not([hidden])")) {
+            csv.push([row.dataset.orderRef, row.dataset.orderState,
+                row.querySelector("time")?.dateTime || "", row.cells[3].textContent.trim(),
+                row.dataset.deadline]);
+        }
+        // Keep externally supplied references as text when opened in spreadsheets.
+        function escapeCell(value) {
+            const safe = /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? "'" + value : value;
+            return '"' + safe.replaceAll('"', '""') + '"';
+        }
+        const content = csv.map(row => row.map(escapeCell).join(",")).join("\r\n");
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([content], {type: "text/csv;charset=utf-8"}));
+        link.download = "pickplot-orders-" + new Date().toISOString().slice(0, 10) + ".csv";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
 
     function draw() {
